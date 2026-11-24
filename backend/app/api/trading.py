@@ -19,6 +19,7 @@ class StrategySettingsIn(BaseModel):
     timing_minute: int = Field(default=0, ge=0, le=59)
     timing_end_time: Optional[str] = "08:00"
     timing_entry_mode: Literal["retest", "direct"] = "retest"
+    repeat_daily: bool = True
 
 class ConfigIn(BaseModel):
     telegram_target_alerts: bool = False

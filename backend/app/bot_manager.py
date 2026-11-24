@@ -78,6 +78,8 @@ class StrategyState:
     timing_session_blocked: bool = False
     timing_close_pending: bool = False
     timing_session_message: str | None = None
+    timing_session_complete: bool = False
+    timing_daily_reset_pending: bool = False
     target: float | None = None
     volume: float = 0.0
     active_trade_id: str | None = None
@@ -115,6 +117,7 @@ class StrategyState:
 class BotState:
     telegram_target_alerts: bool = False
     target_alert_ids: list = field(default_factory=list)
+    max_sl_alert_ids: list = field(default_factory=list)
     running: bool = False
     strategies: list = field(default_factory=lambda: ["strategic"])
     symbol: str = "XAUUSD"
@@ -424,7 +427,7 @@ class BotManager:
         normalized_settings = {}
         for name in strategies:
             setting = raw_settings.get(name, {})
-            if not isinstance(setting, dict) or set(setting) - {"symbol", "timeframe", "lot", "timing_hour", "timing_minute", "timing_end_time", "timing_entry_mode", "max_candle_range", "max_stop_losses_allowed", "cycle_a", "cycle_b", "cycle_end"}:
+            if not isinstance(setting, dict) or set(setting) - {"symbol", "timeframe", "lot", "timing_hour", "timing_minute", "timing_end_time", "timing_entry_mode", "repeat_daily", "max_candle_range", "max_stop_losses_allowed", "cycle_a", "cycle_b", "cycle_end"}:
                 raise ValueError("Strategy settings require symbol, timeframe and lot")
             tf = str(setting.get("timeframe", timeframe)).upper()
             core.timeframe_minutes(tf)
@@ -477,7 +480,10 @@ class BotManager:
                         raise ValueError("Significant Time Candle B end must be after start")
                     end = f"{eh:02d}:{em:02d}"
                 normalized_settings[name].update(timing_hour=h, timing_minute=m,
-                    timing_end_time=end or None, timing_entry_mode=entry)
+                    timing_end_time=end or None, timing_entry_mode=entry,
+                    repeat_daily=bool(setting.get("repeat_daily", True)))
+            elif name == "timing":
+                normalized_settings[name]["repeat_daily"] = bool(setting.get("repeat_daily", True))
 
         with self._config_lock:
             if self.state.mode == "live" and mode == "paper":
@@ -1048,12 +1054,24 @@ class BotManager:
     def _count_stop_loss(self, ss: StrategyState):
         ss.stop_loss_count += 1
         limit = ss.max_stop_losses_allowed
-        if limit is not None and ss.stop_loss_count >= limit:
+        first_limit_hit = limit is not None and ss.stop_loss_count >= limit and not ss.max_stop_losses_reached
+        if first_limit_hit:
             ss.max_stop_losses_reached = True
             ss.execution.entries_enabled = False
             ss.trap_message = "Stopped: Max SL Hit"
             if ss.strategy == "cyclic":
                 ss.cyclic["message"] = "Stopped: Max SL Hit"
+            if self.state.telegram_target_alerts:
+                day = ss.timing_date if ss.strategy in ("timing", "timing2") else "deployment"
+                identity = f"{self.state.session_started_at}:{ss.strategy}:{day}"
+                if identity not in self.state.max_sl_alert_ids:
+                    self.state.max_sl_alert_ids = (self.state.max_sl_alert_ids + [identity])[-500:]
+                    cfg = self._strategy_settings(ss.strategy)
+                    instrument = self._strategy_symbol(ss.strategy).split(".")[0]
+                    send_target_alert(
+                        f"🛑 Max SL limit reached\n{DISPLAY_NAME[ss.strategy]} | {instrument} | {cfg['timeframe']} | {self.state.mode.upper()}\n"
+                        f"SL Hit: {ss.stop_loss_count} / {limit}\n⛔ New entries stopped"
+                    )
             self._save_runtime()
 
     def _paper_check_sl(self, ss: StrategyState, row):
@@ -1462,13 +1480,40 @@ class BotManager:
 
     def _timing_option(self, ss, key):
         if ss.strategy == "timing2":
-            defaults = dict(timing_hour=4, timing_minute=0, timing_end_time="08:00", timing_entry_mode="retest")
+            defaults = dict(timing_hour=4, timing_minute=0, timing_end_time="08:00", timing_entry_mode="retest", repeat_daily=True)
             return self.state.strategy_settings.get("timing2", {}).get(key, defaults[key])
+        if key == "repeat_daily":
+            return self.state.strategy_settings.get("timing", {}).get(key, True)
         return getattr(self.state, key)
+
+    def _apply_timing_daily_reset(self, ss: StrategyState):
+        if not ss.timing_daily_reset_pending:
+            return
+        if ss.session_target_reached:
+            if ss.paper_position or ss.live_exit_pending:
+                return
+            if self.live_enabled:
+                try:
+                    positions = core.mt5.positions_get(symbol=self._strategy_symbol(ss.strategy))
+                    if positions is None or any(p.magic == ss.execution.magic_number for p in positions):
+                        return
+                except Exception:
+                    return
+        ss.stop_loss_count = 0
+        ss.max_stop_losses_reached = False
+        ss.session_target_reached = False
+        ss.session_realized_points = 0.0
+        ss.target_close_message = None
+        ss.timing_session_complete = False
+        ss.timing_daily_reset_pending = False
+        ss.execution.entries_enabled = bool(self.state.entries_enabled)
 
     def _timing_reset_if_needed(self, ss: StrategyState, local_dt):
         day = local_dt.date().isoformat()
+        if ss.timing_date is not None and day < ss.timing_date:
+            return
         if ss.timing_date != day:
+            was_initialized = ss.timing_date is not None
             ss.timing_date = day
             ss.timing_high = None
             ss.timing_low = None
@@ -1476,6 +1521,16 @@ class BotManager:
             ss.timing_armed_sell = False
             ss.timing_arm_time = None
             ss.timing_last_quote = None
+            if was_initialized:
+                if self._timing_option(ss, "repeat_daily"):
+                    ss.timing_daily_reset_pending = True
+                    self._apply_timing_daily_reset(ss)
+                else:
+                    ss.timing_session_complete = True
+                    ss.timing_session_blocked = True
+                    ss.timing_session_message = "Broker trading day ended — redeploy to run another session"
+        else:
+            self._apply_timing_daily_reset(ss)
 
     def _restore_timing_levels(self, ss: StrategyState, local_dt):
         """Restore today's completed timing candle when the bot starts late.
@@ -1538,11 +1593,6 @@ class BotManager:
         A missing chart clock blocks entries. A cutoff close remains pending
         until MT5 confirms flat, including across a day change.
         """
-        end_time = self._timing_option(ss, "timing_end_time")
-        if not end_time:
-            ss.timing_session_blocked = False
-            ss.timing_session_message = None
-            return
         try:
             rates = core.mt5.copy_rates_from_pos(
                 self._strategy_symbol(ss.strategy), core.timeframe_to_mt5("M1"), 0, 1)
@@ -1550,16 +1600,23 @@ class BotManager:
                 raise RuntimeError("MT5 chart time unavailable")
             now = datetime.fromtimestamp(int(rates[-1]["time"]), timezone.utc).replace(tzinfo=None)
             self._timing_reset_if_needed(ss, now)
-            end_hour, end_minute = map(int, end_time.split(":"))
             minutes = now.hour * 60 + now.minute
-            ended = minutes >= end_hour * 60 + end_minute
+            end_time = self._timing_option(ss, "timing_end_time")
+            ended = False
+            if end_time:
+                end_hour, end_minute = map(int, end_time.split(":"))
+                ended = minutes >= end_hour * 60 + end_minute
             before_start = minutes < self._timing_option(ss, "timing_hour") * 60 + self._timing_option(ss, "timing_minute")
-            ss.timing_session_blocked = ended or before_start or ss.timing_close_pending
+            ss.timing_session_blocked = (ended or before_start or ss.timing_close_pending
+                or ss.timing_session_complete or ss.max_stop_losses_reached or ss.session_target_reached)
             if ended:
                 ss.timing_close_pending = True
             ss.timing_session_message = (
                 f"End time {end_time} reached — entries closed" if ended else
-                "Waiting for Timing Candle session" if before_start else None)
+                "Waiting for Timing Candle session" if before_start else
+                "Broker trading day ended — redeploy to run another session" if ss.timing_session_complete else
+                "Stopped: Max SL Hit" if ss.max_stop_losses_reached else
+                "Target reached — entries stopped" if ss.session_target_reached else None)
         except Exception as exc:
             ss.timing_session_blocked = True
             ss.timing_session_message = f"Timing entries blocked: {exc}"
@@ -1691,6 +1748,8 @@ class BotManager:
         """Process the configurable India-time timing-candle strategy."""
         local_dt = self._timing_local_dt(row["time"])
         self._timing_reset_if_needed(ss, local_dt)
+        if ss.timing_date != local_dt.date().isoformat():
+            return []
         close = float(row["close"]); high = float(row["high"]); low = float(row["low"])
         is_timing = local_dt.hour == self._timing_option(ss, "timing_hour") and local_dt.minute == self._timing_option(ss, "timing_minute")
         bar_key = str(row["time"])
