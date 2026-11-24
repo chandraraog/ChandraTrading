@@ -1,24 +1,24 @@
 #property strict
-#property version   "1.03"
+#property version   "1.04"
 #property description "TimeCandle EA - Significant Time Candle A Expert Advisor"
 
 #include <Trade/Trade.mqh>
 #include "LicenseGate.mqh"
 
-enum STC_ENTRY_MODE { STC_RETEST=0, STC_DIRECT=1 };
-input string          InpTradeSymbol="";              // Symbol (blank uses chart)
-input ENUM_TIMEFRAMES InpSignalTimeframe=PERIOD_M1;    // Signal timeframe
-input string          InpStartTime="04:00";            // Start time (broker/server)
-input string          InpEndTime="23:00";              // End time (broker/server)
+enum STC_ENTRY_MODE { Retest=0, Direct=1 };
+input string          InpTradeSymbol="";              // Symbol (blank = chart)
+input ENUM_TIMEFRAMES InpSignalTimeframe=PERIOD_M1;    // Candle timeframe
+input string          InpStartTime="04:00";            // Start time (broker time)
+input string          InpEndTime="23:00";              // End time (broker time)
 input double          InpLotSize=0.01;                  // Lot size
-input STC_ENTRY_MODE  InpEntryMode=STC_RETEST;           // Entry mode
-input double          InpMaxCandleRange=10.0;           // Maximum candle range (price units, 0 disables)
-input double          InpTargetPoints=10.0;              // Session target (price movement, 0 disables)
-input int             InpMaxSLsAllowed=3;                // Max stop-loss exits (0 unlimited)
-input bool            InpRepeatDaily=true;               // Repeat every broker day
-input ulong           InpMagicNumber=540401;             // EA trade identifier
-input uint            InpDeviationPoints=20;             // Maximum execution deviation
-input string          InpTelegramConfigFile="TimeCandleEA_Telegram.ini"; // Optional Telegram config in MQL5/Files
+input STC_ENTRY_MODE  InpEntryMode=Retest;              // Entry mode
+input double          InpMaxCandleRange=10.0;           // Max candle range (0 = off)
+input double          InpTargetPoints=10.0;              // Target (price units; 0 = off)
+input int             InpMaxSLsAllowed=3;                // Max SLs (0 = unlimited)
+input bool            InpRepeatDaily=true;               // Repeat daily
+input ulong           InpMagicNumber=540401;             // Trade ID
+input uint            InpDeviationPoints=20;             // Max deviation (points)
+input string          InpTelegramConfigFile="TimeCandleEA_Telegram.ini"; // Telegram config file
 
 CTrade trade;
 string g_symbol;
@@ -304,7 +304,7 @@ void Process()
    }
    MqlTick tick;
    if(!SymbolInfoTick(g_symbol,tick)) { ShowChartStatus(); return; }
-   if(InpEntryMode==STC_RETEST)
+   if(InpEntryMode==Retest)
    {
       MqlRates closed[]; ArraySetAsSeries(closed,true);
       if(CopyRates(g_symbol,InpSignalTimeframe,1,1,closed)==1 && closed[0].time>g_candleTime)

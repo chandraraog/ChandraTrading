@@ -6,18 +6,18 @@ Standalone MetaTrader 5 Expert Advisor for Significant Time Candle A. The custom
 
 The EA defaults to the chart symbol, M1, 0.01 lot, Retest entry, 04:00 start, 23:00 end, a session target of 10, a maximum of 3 stop-loss exits, and daily repeat. All inputs can be changed in the EA Inputs tab. Start and end use broker/server time; the signal candle must open exactly at the configured start time and is read after it closes.
 
-- `InpTradeSymbol`: blank uses the chart symbol.
-- `InpSignalTimeframe`: timeframe used for the timing and confirmation candles.
-- `InpStartTime`, `InpEndTime`: `HH:MM`, broker/server time.
+- `InpTradeSymbol`: blank uses the chart symbol (`Symbol (blank = chart)`).
+- `InpSignalTimeframe`: timeframe used for the timing and confirmation candles (`Candle timeframe`).
+- `InpStartTime`, `InpEndTime`: `HH:MM`, broker/server time (`Start time (broker time)`, `End time (broker time)`).
 - `InpLotSize`: desired lot size, adjusted to the broker's allowed volume step.
-- `InpEntryMode`: Retest or Direct.
-- `InpMaxCandleRange`: maximum timing-candle high-low range in raw price units; `0` disables this filter.
-- `InpTargetPoints`: session target in raw price units; default `10`; `0` disables it.
-- `InpMaxSLsAllowed`: stop-loss exit limit per broker calendar day; default `3`; `0` means no limit.
-- `InpRepeatDaily`: reset levels and counters for each new broker day.
-- `InpMagicNumber`: identifies this EA's trades and stored state.
-- `InpDeviationPoints`: allowed execution deviation in broker points.
-- `InpTelegramConfigFile`: optional config filename in the active MT5 terminal's `MQL5\Files` folder. Leave the file absent or its credentials blank to disable Telegram alerts.
+- `InpEntryMode`: `Retest` or `Direct`.
+- `InpMaxCandleRange`: maximum timing-candle range in price units; `0` disables this filter (`Max candle range (0 = off)`).
+- `InpTargetPoints`: session target in price units; default `10`; `0` disables it (`Target (price units; 0 = off)`).
+- `InpMaxSLsAllowed`: stop-loss exit limit per broker calendar day; default `3`; `0` means no limit (`Max SLs (0 = unlimited)`).
+- `InpRepeatDaily`: reset levels and counters for each new broker day (`Repeat daily`).
+- `InpMagicNumber`: identifies this EA's trades and stored state (`Trade ID`).
+- `InpDeviationPoints`: allowed execution deviation in broker points (`Max deviation (points)`).
+- `InpTelegramConfigFile`: optional config filename in the active MT5 terminal's `MQL5\Files` folder (`Telegram config file`). Leave the file absent or its credentials blank to disable Telegram alerts.
 
 ### Optional Telegram alerts
 
