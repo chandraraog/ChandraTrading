@@ -1,0 +1,63 @@
+Steps to build:
+
+cd C:\dashboard\forex\ChandraTrading
+
+	Remove-Item .\build -Recurse -Force -ErrorAction SilentlyContinue
+	Remove-Item .\dist -Recurse -Force -ErrorAction SilentlyContinue
+
+pyinstaller --noconfirm --clean .\ChandraTrading.spec
+
+dir .\dist\ChandraTrading
+
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+
+
+
+cd C:\dashboard\forex\ChandraTrading
+Remove-Item .\release -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force .\release | Out-Null
+
+Copy-Item `
+  .\dist\ChandraTrading\* `
+  .\release\ `
+  -Recurse `
+  -Force
+  
+New-Item -ItemType Directory -Force .\release\license | Out-Null
+New-Item -ItemType Directory -Force .\release\data | Out-Null
+
+Copy-Item `
+  .\license\license.key `
+  .\release\license\license.key `
+  -Force
+  
+Set-Content `
+  -Path .\release\data\trade_history.json `
+  -Value "[]"
+
+Get-ChildItem .\release -Recurse -File |
+    Where-Object {
+        $_.Name -match "private_key|generate_license"
+    } |
+    Select-Object FullName
+	
+
+Remove-Item .\ChandraTrading-v1.0.0.zip -Force -ErrorAction SilentlyContinue
+	
+tar.exe -a -c -f .\ChandraTrading-v1.0.0.zip -C .\release .
+
+
+
+== new change to git ==
+git add .
+git commit -m "Your change description"
+git push
+
+
+
+
+	
+Compress-Archive `
+  -Path .\release\* `
+  -DestinationPath .\ChandraTrading-v1.0-Friend-Release.zip `
+  -Force

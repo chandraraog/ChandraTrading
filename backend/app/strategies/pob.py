@@ -1,8 +1,4 @@
-"""Purity of Breakout levels translated from Chandra's Pine indicator.
-
-The Pine labels deliberately use different long/short T2 formulas. Keep
-these calculations separate from order management and chart label offsets.
-"""
+"""Purity of Breakout levels translated from the supplied Pine section."""
 
 import math
 
@@ -15,16 +11,20 @@ def calculate_levels(high: float, low: float) -> dict:
     if not high > low > 0:
         raise ValueError("POB High must exceed Low, and both must be positive")
     spread = high - low
-    onm = spread * 0.146
-    decider = spread * 0.236
+    fib146 = spread * 0.146
+    fib236 = spread * 0.236
     levels = {
         "high": float(high), "low": float(low),
-        "buy": {"entry": high + decider, "stop": high - decider,
-                "t1": high + 6 * onm, "t2": high + 10 * onm,
-                "t3": high + 10 * decider},
-        "sell": {"entry": low - decider, "stop": low + decider,
-                 "t1": low - 6 * onm, "t2": low - 6 * decider,
-                 "t3": low - 10 * decider},
+        "buy": {"entry": high + fib236, "stop": high - fib236,
+                "t1": high + fib146 * 6, "t2": high + fib146 * 10,
+                "t3": high + fib236 * 6, "t4": high + fib236 * 10,
+                "t5": high + fib146 * 15, "t6": high + fib146 * 19,
+                "t7": high + fib236 * 15, "t8": high + fib236 * 19},
+        "sell": {"entry": low - fib236, "stop": low + fib236,
+                 "t1": low - fib146 * 6, "t2": low - fib146 * 10,
+                 "t3": low - fib236 * 6, "t4": low - fib236 * 10,
+                 "t5": low - fib146 * 15, "t6": low - fib146 * 19,
+                 "t7": low - fib236 * 15, "t8": low - fib236 * 19},
     }
     if any(not math.isfinite(value) or value <= 0
            for side in ("buy", "sell") for value in levels[side].values()):
@@ -68,7 +68,7 @@ class POBStrategy:
             return None
         levels = self.levels[side.lower()]
         price = ask if side == "BUY" else bid
-        if (side == "BUY" and price >= levels["t2"]) or (side == "SELL" and price <= levels["t2"]):
+        if (side == "BUY" and price >= levels["t3"]) or (side == "SELL" and price <= levels["t3"]):
             return None
         return {"action": "ENTER", "side": side, "pob_levels": dict(levels),
                 "spot_stop": levels["stop"], "reason": "POB live crossing"}
@@ -89,8 +89,8 @@ class POBStrategy:
             levels = self.levels[side.lower()]
             high, low = float(row["high"]), float(row["low"])
             touched = low <= levels["entry"] <= high
-            invalid = (low <= levels["stop"] or high >= levels["t2"]) if side == "BUY" else (
-                high >= levels["stop"] or low <= levels["t2"])
+            invalid = (low <= levels["stop"] or high >= levels["t3"]) if side == "BUY" else (
+                high >= levels["stop"] or low <= levels["t3"])
             if invalid or touched:
                 self.armed = self.arm_time = None
                 if invalid:
@@ -119,7 +119,7 @@ class POBStrategy:
         if (side == "BUY" and price <= levels["stop"]) or (side == "SELL" and price >= levels["stop"]):
             self.armed = self.arm_time = None
             return None
-        if (side == "BUY" and price >= levels["t2"]) or (side == "SELL" and price <= levels["t2"]):
+        if (side == "BUY" and price >= levels["t3"]) or (side == "SELL" and price <= levels["t3"]):
             self.armed = self.arm_time = None
             return None
         touched = price <= levels["entry"] if side == "BUY" else price >= levels["entry"]

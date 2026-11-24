@@ -7,6 +7,7 @@ import math
 import os
 import tempfile
 from pathlib import Path
+from backend.app.services.telegram_alerts import send_target_alert
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -17,15 +18,19 @@ from backend.app.runtime_paths import app_root
 from backend.app.licensing.license_service import LicenseService
 from backend.app.services.pob_execution import POBExecution, MAGIC as POB_MAGIC
 from backend.app.strategies.pob import calculate_levels
+from backend.app.strategies.cyclic_lines import cycle_reference, origin_distance, confirmed_side, retest_touched
 
 # Website V1 enables the engine's L100-based initial/trailing SL.
 core.STOPLOSS_CONFIG["enabled"] = True
 core.STOPLOSS_CONFIG["offset_points"] = 5.0
 
-STRATEGIES = ("strategic", "magical", "timing", "timing2", "pob")
+STRATEGIES = ("strategic", "magical", "timing", "timing2", "pob", "cyclic")
 MAGIC_BY_STRATEGY = {"strategic": 26081201, "magical": 26081202, "timing": 26081203, "timing2": 26081206, "manual": 26081204, "pob": POB_MAGIC}
 ENGINE_MODE = {"strategic": "buy_sell", "magical": "magical", "timing": "timing", "timing2": "timing", "pob": "pob"}
 DISPLAY_NAME = {"strategic": "Strategic Entry", "magical": "Magical Entry", "timing": "Significant Time Candle A", "timing2": "Significant Time Candle B", "pob": "POB"}
+MAGIC_BY_STRATEGY["cyclic"] = 26081207
+ENGINE_MODE["cyclic"] = "cyclic"
+DISPLAY_NAME["cyclic"] = "Cyclic Lines"
 HISTORY_FILE = app_root() / "data" / "trade_history.json"
 POB_FILE = app_root() / "data" / "pob_state.json"
 print(f"Chandra trade log file: {HISTORY_FILE}", flush=True)
@@ -90,10 +95,26 @@ class StrategyState:
     session_realized_points: float = 0.0
     session_target_reached: bool = False
     target_close_message: str | None = None
+    stop_loss_count: int = 0
+    max_stop_losses_allowed: int | None = None
+    max_stop_losses_reached: bool = False
+    pob_sl_event_ids: list = field(default_factory=list)
     last_bar: str | None = None
+    trap_reference_side: str | None = None
+    trap_high: float | None = None
+    trap_low: float | None = None
+    trap_armed: bool = False
+    trap_consumed: bool = False
+    trap_invalid: bool = False
+    cyclic: dict = field(default_factory=dict)
+    trap_last_quote: float | None = None
+    trap_exit_pending: bool = False
+    trap_message: str = "Waiting for a new BUY / SELL signal"
 
 @dataclass
 class BotState:
+    telegram_target_alerts: bool = False
+    target_alert_ids: list = field(default_factory=list)
     running: bool = False
     strategies: list = field(default_factory=lambda: ["strategic"])
     symbol: str = "XAUUSD"
@@ -126,6 +147,10 @@ class BotState:
     trades: list = field(default_factory=list)
     strategy_states: dict = field(default_factory=dict)
     manual_state: StrategyState | None = None
+
+class PositionSnapshotUnavailable(RuntimeError):
+    """A missing broker response is not evidence of a flat position."""
+
 
 class BotManager:
     def __init__(self):
@@ -215,6 +240,8 @@ class BotManager:
                             setattr(ss, key, value)
                     # No crossing may be inferred across server downtime.
                     ss.timing_last_quote = None
+                    ss.trap_last_quote = None
+                    ss.cyclic["quote"] = None
                 self._restart_pending = True
             self._restart_identity = saved.get("account")
             self.state.running = False
@@ -228,7 +255,8 @@ class BotManager:
         return self.state.mode == "live"
 
     def _strategy_settings(self, name):
-        return dict({"symbol": self.state.symbol, "timeframe": self.state.timeframe, "lot": self.state.lot}, **self.state.strategy_settings.get(name, {}))
+        return dict({"symbol": self.state.symbol, "timeframe": self.state.timeframe, "lot": self.state.lot,
+                     "max_stop_losses_allowed": None}, **self.state.strategy_settings.get(name, {}))
 
     def _strategy_lot(self, name):
         return self._strategy_settings(name)["lot"]
@@ -261,6 +289,9 @@ class BotManager:
                     entries_enabled=self.state.entries_enabled,
                 ),
                 session_target_points=self.state.strategy_target_points.get(name),
+                max_stop_losses_allowed=self.state.strategy_settings.get(name, {}).get("max_stop_losses_allowed"),
+                pob_sl_event_ids=([e.get("event_id") for e in self._pob.data.get("events", []) if "POB SL" in str(e.get("message", ""))]
+                                  if name == "pob" and self._pob else []),
             )
 
     def _reset_manual_state(self):
@@ -282,7 +313,7 @@ class BotManager:
         info = LicenseService().require()
         allowed = {str(feature).upper() for feature in info["features"]}
         features = {"strategic": "STRATEGIC_ENTRY", "magical": "MAGICAL_ENTRY",
-                    "timing": "TIMING_CANDLE", "timing2": "TIMING_CANDLE", "pob": "POB"}
+                    "timing": "TIMING_CANDLE", "timing2": "TIMING_CANDLE", "cyclic": "TIMING_CANDLE", "pob": "POB"}
         for name in strategies:
             feature = features[name]
             if "*" not in allowed and feature not in allowed:
@@ -323,7 +354,7 @@ class BotManager:
 
     def configure(self, strategies, symbol, timeframe, lot, mode, timing_hour=9,
                   timing_minute=30, timing_end_time=None, strategy_target_points=None,
-                  pob_high=None, pob_low=None, pob_entry_mode="retest", pob_sl_mode="levels", timing_entry_mode="retest", strategy_settings=None, pob_level_source="manual", pob_candle_time="04:00"):
+                  pob_high=None, pob_low=None, pob_entry_mode="retest", pob_sl_mode="levels", timing_entry_mode="retest", strategy_settings=None, pob_level_source="manual", pob_candle_time="04:00", telegram_target_alerts=False):
         if isinstance(strategies, str):
             strategies = [strategies]
         strategies = list(dict.fromkeys(strategies))
@@ -357,7 +388,7 @@ class BotManager:
             if not math.isfinite(lot) or lot <= 0:
                 raise ValueError("POB lot must be finite and positive")
             if (strategy_target_points or {}).get("pob") is not None:
-                raise ValueError("POB uses calculated T2/T3 targets")
+                raise ValueError("POB uses calculated T1–T8 targets")
         if not (0 <= int(timing_hour) <= 23 and 0 <= int(timing_minute) <= 59):
             raise ValueError("Invalid timing candle time")
         if timing_end_time:
@@ -379,6 +410,8 @@ class BotManager:
         normalized_targets = {}
         for name in strategies:
             value = target_points.get(name)
+            if name == "cyclic" and value not in (None, ""):
+                raise ValueError("Cyclic Lines uses cycle transitions and end time, not a points target")
             if value is None or value == "":
                 normalized_targets[name] = None
             elif float(value) > 0:
@@ -391,7 +424,7 @@ class BotManager:
         normalized_settings = {}
         for name in strategies:
             setting = raw_settings.get(name, {})
-            if not isinstance(setting, dict) or set(setting) - {"symbol", "timeframe", "lot", "timing_hour", "timing_minute", "timing_end_time", "timing_entry_mode"}:
+            if not isinstance(setting, dict) or set(setting) - {"symbol", "timeframe", "lot", "timing_hour", "timing_minute", "timing_end_time", "timing_entry_mode", "max_candle_range", "max_stop_losses_allowed", "cycle_a", "cycle_b", "cycle_end"}:
                 raise ValueError("Strategy settings require symbol, timeframe and lot")
             tf = str(setting.get("timeframe", timeframe)).upper()
             core.timeframe_minutes(tf)
@@ -402,6 +435,34 @@ class BotManager:
             if not instrument:
                 raise ValueError("Each strategy requires a symbol")
             normalized_settings[name] = {"symbol": instrument, "timeframe": tf, "lot": size}
+            if name == "cyclic":
+                for key in ("cycle_a", "cycle_b"):
+                    try:
+                        parsed = datetime.fromisoformat(setting[key])
+                        if parsed.tzinfo is not None or parsed.second or parsed.microsecond:
+                            raise ValueError()
+                        normalized_settings[name][key] = parsed.isoformat(timespec="minutes")
+                    except (KeyError, TypeError, ValueError):
+                        raise ValueError("Cycle A and B require date/time in MT5 chart time, with minute precision")
+                if normalized_settings[name]["cycle_b"] <= normalized_settings[name]["cycle_a"]:
+                    raise ValueError("Cycle B must be after A")
+                try:
+                    parsed = datetime.strptime(setting.get("cycle_end", "23:00"), "%H:%M")
+                    normalized_settings[name]["cycle_end"] = parsed.strftime("%H:%M")
+                except (TypeError, ValueError):
+                    raise ValueError("Cycle end time must be HH:MM")
+            sl_limit = setting.get("max_stop_losses_allowed")
+            if sl_limit is not None:
+                if type(sl_limit) is not int or sl_limit < 1:
+                    raise ValueError("Max stop-losses allowed must be a whole number of at least 1 or left blank")
+                normalized_settings[name]["max_stop_losses_allowed"] = sl_limit
+            else:
+                normalized_settings[name]["max_stop_losses_allowed"] = None
+            if name in ("timing", "timing2", "pob"):
+                limit = float(setting.get("max_candle_range", 10))
+                if not math.isfinite(limit) or limit < 0:
+                    raise ValueError("Maximum candle range must be non-negative; 0 disables the filter")
+                normalized_settings[name]["max_candle_range"] = limit
             if name == "timing2":
                 h, m = setting.get("timing_hour", 4), setting.get("timing_minute", 0)
                 end = setting.get("timing_end_time", "08:00")
@@ -435,7 +496,7 @@ class BotManager:
                     raise ValueError("Running Significant Time Candle A settings are locked")
                 if "pob" in existing and (pob_high, pob_low, pob_entry_mode, pob_sl_mode, pob_level_source, pob_candle_time) != (self.state.pob_high, self.state.pob_low, self.state.pob_entry_mode, self.state.pob_sl_mode, self.state.pob_level_source, self.state.pob_candle_time):
                     raise ValueError("Running POB settings are locked")
-                if any(normalized_settings[name] != self._strategy_settings(name) for name in existing):
+                if any(normalized_settings[name] != dict({"max_candle_range":10} if name in ("timing", "timing2", "pob") else {}, **self._strategy_settings(name)) for name in existing):
                     raise ValueError("Running strategy symbol, timeframe and lot are locked")
                 if any(normalized_targets.get(name) != self.state.strategy_target_points.get(name) for name in existing):
                     raise ValueError("Running strategy targets are locked")
@@ -458,6 +519,7 @@ class BotManager:
             if was_running and "pob" in added:
                 self._pob.bind(resolved["pob"])
                 self._pob_session_baseline = sum(float(e.get("pnl") or 0) for e in self._pob.data["events"])
+            self.state.telegram_target_alerts = bool(telegram_target_alerts)
             self.state.strategies = strategies
             self.state.symbol = symbol
             self.state.timeframe = timeframe
@@ -482,7 +544,8 @@ class BotManager:
                     ss = StrategyState(strategy=name, execution=core.ExecutionState(
                         mode=ENGINE_MODE[name], magic_number=MAGIC_BY_STRATEGY[name],
                         entries_enabled=self.state.entries_enabled),
-                        session_target_points=normalized_targets.get(name))
+                        session_target_points=normalized_targets.get(name),
+                        max_stop_losses_allowed=normalized_settings[name].get("max_stop_losses_allowed"))
                     self.state.strategy_states[name] = ss
                     if name == "pob":
                         self._sync_pob()
@@ -509,7 +572,7 @@ class BotManager:
             ss.paper_entry_side = p["side"] if p else None
             ss.paper_sl = p["sl"] if p else None
             ss.volume = p["volume"] if p else 0.0
-            ss.target = p["levels"]["t3"] if p else None
+            ss.target = p["levels"].get("t8", p["levels"]["t3"]) if p else None
             ss.current_pnl = 0.0
             if p and core.mt5 is not None:
                 tick = core.mt5.symbol_info_tick(self._strategy_symbol(ss.strategy))
@@ -520,6 +583,13 @@ class BotManager:
                 ss.current_pnl = p.get("unrealized_pnl", 0.0)
             ss.realized_pnl = sum(float(e.get("pnl") or 0) for e in self._pob.data["events"])
             ss.session_realized_pnl = ss.realized_pnl - self._pob_session_baseline
+            sl_events = [e for e in self._pob.data.get("events", [])
+                         if e.get("action") == "CLOSE" and "POB SL" in str(e.get("message", ""))]
+            for event in sl_events:
+                event_id = event.get("event_id")
+                if event_id and event_id not in ss.pob_sl_event_ids:
+                    ss.pob_sl_event_ids.append(event_id)
+                    self._count_stop_loss(ss)
             with self._lock:
                 known = {e.get("event_id") for e in self.state.trades}
                 events = [e.copy() for e in self._pob.data["events"][-200:] if e["event_id"] not in known and e["event_id"] not in self._cleared_pob_events]
@@ -542,7 +612,7 @@ class BotManager:
         self.state.entries_enabled = True
         self.state.safety_halt_reason = None
         for ss in self.state.strategy_states.values():
-            ss.execution.entries_enabled = not ss.session_target_reached
+            ss.execution.entries_enabled = not (ss.session_target_reached or ss.max_stop_losses_reached)
 
     def close_strategy(self, strategy: str):
         """Close only positions owned by one Chandra strategy."""
@@ -577,10 +647,11 @@ class BotManager:
         closed = 0
         errors = []
         for position in positions:
-            if core.close_position(position, info, True, ss.execution.magic_number):
+            diagnostic = {}
+            if core.close_position(position, info, True, ss.execution.magic_number, diagnostic=diagnostic):
                 closed += 1
             else:
-                errors.append(str(getattr(position, "ticket", "unknown")))
+                errors.append(f"{getattr(position, 'ticket', 'unknown')}: {diagnostic.get('message', 'close not confirmed')}")
         if not self._live_positions(ss.execution.magic_number):
             self._record_live_close(ss)
         self._sync_live_snapshot(ss)
@@ -962,6 +1033,8 @@ class BotManager:
         ss.current_pnl = 0.0
         self._record(ss.strategy, side, "CLOSE", price, "SIMULATED", pnl=pnl,
                      message=f"PAPER — {reason} — NOT SENT TO BROKER", sl=ss.paper_sl, target=ss.target, volume=ss.volume or self._strategy_lot(ss.strategy), trade_id=ss.active_trade_id)
+        if "SL" in str(reason).upper() and "HIT" in str(reason).upper():
+            self._count_stop_loss(ss)
         ss.paper_position = 0
         ss.paper_entry_price = None
         ss.paper_entry_side = None
@@ -971,6 +1044,17 @@ class BotManager:
         ss.open_trade_time = None
         ss.active_trade_id = None
         ss.live_ticket = None
+
+    def _count_stop_loss(self, ss: StrategyState):
+        ss.stop_loss_count += 1
+        limit = ss.max_stop_losses_allowed
+        if limit is not None and ss.stop_loss_count >= limit:
+            ss.max_stop_losses_reached = True
+            ss.execution.entries_enabled = False
+            ss.trap_message = "Stopped: Max SL Hit"
+            if ss.strategy == "cyclic":
+                ss.cyclic["message"] = "Stopped: Max SL Hit"
+            self._save_runtime()
 
     def _paper_check_sl(self, ss: StrategyState, row):
         if ss.paper_position == 0 or ss.paper_sl is None:
@@ -986,7 +1070,21 @@ class BotManager:
             return True
         return False
 
+    def _timing_range_blocked(self, ss):
+        if ss.timing_high is None or ss.timing_low is None:
+            return False
+        limit = getattr(self.state, "strategy_settings", {}).get(ss.strategy, {}).get("max_candle_range", 10)
+        width = abs(ss.timing_high - ss.timing_low)
+        blocked = limit > 0 and (width >= limit or math.isclose(width, limit, abs_tol=1e-9, rel_tol=0))
+        if blocked:
+            ss.timing_entry_message = f"Candle skipped: range {width:g} >= limit {limit:g} points"
+            ss.timing_armed_buy = ss.timing_armed_sell = False
+            ss.timing_last_quote = None
+        return blocked
+
     def _place_timing_pending(self, ss: StrategyState, side: str, entry_price: float, sl: float):
+        if self._timing_range_blocked(ss):
+            return False
         """Compatibility hook: Timing retests use immediate market execution.
 
         The name remains so older integrations do not assume a missing order
@@ -1038,7 +1136,7 @@ class BotManager:
         name = next((name for name, value in MAGIC_BY_STRATEGY.items() if value == magic), "manual")
         positions = core.mt5.positions_get(symbol=self._strategy_symbol(name))
         if positions is None:
-            raise RuntimeError("MT5 position snapshot unavailable; cannot reconcile live trades")
+            raise PositionSnapshotUnavailable("MT5 position snapshot unavailable; cannot reconcile live trades")
         return [p for p in positions if p.magic == magic]
 
     def _record_live_close(self, ss: StrategyState):
@@ -1071,6 +1169,8 @@ class BotManager:
                 ) - ss.session_open_points_baseline
                 ss.session_realized_pnl += pnl - ss.session_open_pnl_baseline
             comment = str(getattr(exit_deal, "comment", "") or "").strip()
+            if getattr(exit_deal, "reason", None) == getattr(core.mt5, "DEAL_REASON_SL", 4):
+                self._count_stop_loss(ss)
             reason = comment or "BROKER EXIT"
             self._record(
                 ss.strategy, side,
@@ -1305,7 +1405,9 @@ class BotManager:
             try:
                 # Keep trying after rejection or temporary broker failure, even
                 # if price drops back below the target. Never reopen entries.
-                self.close_strategy(name)
+                result = self.close_strategy(name)
+                if result and not result.get("ok", True):
+                    raise RuntimeError(result.get("message", "Broker close not confirmed"))
                 if self.live_enabled:
                     remaining = bool(self._live_positions(ss.execution.magic_number))
                     pending = bool(ss.live_exit_pending)
@@ -1319,6 +1421,32 @@ class BotManager:
                 ss.target_close_message = f"Target reached — close pending: {exc}"
             reached = True
         return reached
+
+    def _notify_completed_targets(self):
+        completed = []
+        for name, ss in self.state.strategy_states.items():
+            if name != "pob" and ss.session_target_reached and ss.target_close_message == "Target reached — position closed; entries stopped":
+                completed.append((f"{self.state.session_started_at}:{name}", name, f"Actual / Target: {ss.session_realized_points:g} / {ss.session_target_points:g} points"))
+        if "pob" in self.state.strategies and self._pob and self._pob.data.get("target_completed"):
+            exits = [e for e in self._pob.data["events"] if e["action"] == "CLOSE"]
+            if exits:
+                final_target = self._pob.data.get("completion_target") or "T8"
+                completed.append(("pob:" + exits[-1]["trade_id"], "pob", f"Final target: {final_target}"))
+        for identity, name, detail in completed:
+            if identity in self.state.target_alert_ids:
+                continue
+            self.state.target_alert_ids = (self.state.target_alert_ids + [identity])[-500:]
+            self._save_runtime()  # Record before dispatch: repeated polls/restarts don't resend.
+            if self.state.telegram_target_alerts:
+                cfg = self._strategy_settings(name)
+                instrument = self._strategy_symbol(name).split(".")[0]
+                ss = self.state.strategy_states.get(name)
+                achieved = name == "pob" or (ss is not None and ss.session_target_points is not None
+                    and ss.session_realized_points + 1e-8 >= ss.session_target_points)
+                heading = "🎯 Target achieved" if achieved else "🏁 Target-triggered exit complete"
+                if name != "pob" and ss is not None:
+                    detail = f"Session Target: {ss.session_realized_points:.2f} / {ss.session_target_points:.2f} points"
+                send_target_alert(f"{heading}\n{DISPLAY_NAME[name]} | {instrument} | {cfg['timeframe']} | {self.state.mode.upper()}\n{detail}\n✅ Position closed · Entries paused")
 
     def _timing_local_dt(self, value):
         """Use the timestamp shown by the MT5 chart for Timing Candle rules.
@@ -1481,6 +1609,8 @@ class BotManager:
         if not all(math.isfinite(v) and v > 0 for v in (bid, ask)) or bid > ask:
             ss.timing_last_quote = None
             return None
+        if self._timing_range_blocked(ss):
+            return None
         previous = ss.timing_last_quote
         ss.timing_last_quote = (bid, ask)
         if (previous is None or not self.state.entries_enabled
@@ -1577,6 +1707,8 @@ class BotManager:
             return None
 
         self._restore_timing_levels(ss, local_dt)
+        if self._timing_range_blocked(ss):
+            return None
         if ss.timing_high is None or ss.timing_low is None:
             return None
 
@@ -1600,7 +1732,308 @@ class BotManager:
 
         return triggered
 
+    def _cyclic_frame(self, market, tf):
+        recent = core.get_rates(market, tf, 3000)
+        origin = datetime.fromisoformat(self._strategy_settings("cyclic")["cycle_a"])
+        if recent.empty or pd.Timestamp(recent.iloc[0]["time"]) <= pd.Timestamp(origin):
+            return recent
+        latest = pd.Timestamp(recent.iloc[-1]["time"])
+        key = (market, tf, origin.isoformat(), str(latest))
+        cache = getattr(self, "_cyclic_history_cache", None)
+        if cache is not None and cache[0] == key:
+            return cache[1]
+        history = core.get_rates_range(market, tf,
+            (origin-timedelta(days=1)).replace(tzinfo=timezone.utc),
+            (latest.to_pydatetime()+timedelta(days=1)).replace(tzinfo=timezone.utc))
+        history = history[history["time"] <= latest].sort_values("time").drop_duplicates("time")
+        self._cyclic_history_cache = (key, history)
+        return history
+
+    def _cyclic_close(self, ss, reason):
+        c = ss.cyclic
+        if self.live_enabled:
+            result = self.close_strategy("cyclic")
+            if not result.get("ok") or self._live_positions(ss.execution.magic_number) or ss.live_exit_pending:
+                c["message"] = reason + " — close pending: " + result.get("message", "awaiting broker")
+                return False
+        elif ss.paper_position:
+            price = self._paper_price("SELL" if ss.paper_position == 1 else "BUY", "cyclic")
+            if price is None:
+                c["message"] = reason + " — waiting for quote to close"
+                return False
+            self._paper_close(ss, price, reason)
+            ss.execution.virtual_position = 0
+        c["message"] = reason + " — position closed"
+        return True
+
+    def _cyclic_clock(self, ss):
+        c = ss.cyclic
+        # Retry an already-required exit even when chart time temporarily fails.
+        if c.get("end_pending"):
+            if not self._cyclic_close(ss, "Session end"):
+                return None
+            c["end_pending"] = False
+            c["ended"] = True
+        try:
+            rates = core.mt5.copy_rates_from_pos(self._strategy_symbol("cyclic"), core.timeframe_to_mt5("M1"), 0, 1)
+            if rates is None or not len(rates):
+                raise ValueError("MT5 chart time unavailable")
+            now = datetime.fromtimestamp(int(rates[-1]["time"]), timezone.utc).replace(tzinfo=None)
+            cfg = self._strategy_settings("cyclic")
+            origin = datetime.fromisoformat(cfg["cycle_a"])
+            eh, em = map(int, cfg["cycle_end"].split(":"))
+            finish = now.replace(hour=eh, minute=em, second=0, microsecond=0)
+            old_end = c.get("finish")
+            if old_end and now >= datetime.fromisoformat(old_end) and not c.get("ended"):
+                c.update(end_pending=True, armed=0, quote=None, sl_pending=None)
+                if not self._cyclic_close(ss, "Session end"):
+                    return None
+                c.update(end_pending=False, ended=True)
+            if c.get("day") != now.date().isoformat():
+                c.clear()
+                c.update(day=now.date().isoformat(), origin=origin.isoformat(), finish=finish.isoformat(), armed=0, quote=None)
+            if now < origin:
+                c["message"] = "Waiting for session start"
+                return None
+            if now >= finish or c.get("ended"):
+                c.update(end_pending=True, armed=0, quote=None, sl_pending=None)
+                if self._cyclic_close(ss, "Session end"):
+                    c.update(end_pending=False, ended=True)
+                return None
+            return origin
+        except Exception as exc:
+            c["quote"] = None
+            c["message"] = f"Cycle entries blocked: {exc}"
+            return None
+
+    def _cyclic_update_sl(self, ss, sl):
+        if not self.live_enabled:
+            ss.paper_sl = sl
+            return True
+        positions = self._live_positions(ss.execution.magic_number)
+        if not positions:
+            return False
+        for p in positions:
+            info = core.ensure_symbol(self._strategy_symbol("cyclic"))
+            result = core.mt5.order_send({"action": core.mt5.TRADE_ACTION_SLTP,
+                "symbol": self._strategy_symbol("cyclic"), "position": p.ticket,
+                "sl": round(sl, info.digits), "tp": float(getattr(p, "tp", 0) or 0),
+                "magic": ss.execution.magic_number})
+            if result is None or result.retcode not in (core.mt5.TRADE_RETCODE_DONE, 10025):
+                ss.cyclic["message"] = "SL update pending — " + str(getattr(result, "comment", "broker response unavailable"))
+                return False
+        self._sync_live_snapshot(ss)
+        return True
+
+    def _process_cyclic(self, ss, frame=None):
+        c = ss.cyclic
+        origin = self._cyclic_clock(ss)
+        if origin is None:
+            return
+        # Reversal exits stay latched across quote changes and broker rejections.
+        if c.get("exit_pending"):
+            if not self._cyclic_close(ss, "Opposite cycle breakout confirmed"):
+                return
+            c["exit_pending"] = False
+            c["quote"] = None
+        tick = core.mt5.symbol_info_tick(self._strategy_symbol("cyclic"))
+        if tick is None or tick.bid <= 0 or tick.ask <= 0:
+            c["quote"] = None
+            return
+        if not self.live_enabled and ss.paper_position and ss.paper_sl is not None:
+            price = float(tick.bid if ss.paper_position == 1 else tick.ask)
+            if (ss.paper_position == 1 and price <= ss.paper_sl) or (ss.paper_position == -1 and price >= ss.paper_sl):
+                self._paper_close(ss, price, "FIXED SL HIT")
+                ss.execution.virtual_position = 0
+                c.update(armed=0, quote=None, sl_pending=None, message="Fixed SL hit — waiting for a fresh breakout")
+        if frame is None:
+            return
+        cfg = self._strategy_settings("cyclic")
+        interval = origin_distance(frame, origin, datetime.fromisoformat(cfg["cycle_b"]))
+        if interval is None:
+            c["message"] = "Waiting for exact completed A and B candles — check timestamps and MT5 history"
+            c["quote"] = None
+            return
+        c["interval"] = interval
+        reference, index = cycle_reference(frame, origin, interval)
+        c["bar_index"] = index
+        if reference is None:
+            c["message"] = ("Session origin candle unavailable — entries blocked" if index is None else
+                f"Waiting for cycle candle {interval} to close — bar {index}")
+            c["quote"] = None
+            return
+        row = frame.iloc[-1]
+        if c.get("cycle_time") != reference["time"]:
+            c.update(cycle_time=reference["time"], number=reference["number"], high=reference["high"],
+                low=reference["low"], armed=0, quote=None, sl_pending=None, breakout=0,
+                message=f"Cycle {reference['number']} — waiting for BO / BD close")
+        bar_key = str(row["time"])
+        if c.get("last_bar") != bar_key:
+            c["last_bar"] = bar_key
+            if bar_key != c["cycle_time"]:
+                side = confirmed_side(float(row["close"]), c["high"], c["low"])
+                if side != c.get("breakout", 0):
+                    c["breakout"] = side
+                    if side:
+                        c.update(armed=side, quote=None, sl_pending=None)
+                        c["message"] = f"{'BO' if side == 1 else 'BD'} confirmed — waiting for retest"
+                        if ss.paper_position and ss.paper_position != side:
+                            c["exit_pending"] = True
+                            if not self._cyclic_close(ss, "Opposite cycle breakout confirmed"):
+                                return
+                            c["exit_pending"] = False
+        side = c.get("armed", 0)
+        if not side or ss.live_exit_pending:
+            return
+        if not self.state.entries_enabled or not ss.execution.entries_enabled:
+            c["quote"] = None
+            return
+        price = float(tick.ask if side == 1 else tick.bid)
+        previous = c.get("quote")
+        c["quote"] = price
+        touched = retest_touched(side, previous, tick.bid, tick.ask, c["high"], c["low"])
+        sl = c["low"] if side == 1 else c["high"]
+        if (side == 1 and tick.bid <= sl) or (side == -1 and tick.ask >= sl):
+            return
+        if ss.paper_position == side:
+            if not touched and c.get("sl_pending") is None:
+                return
+            c["sl_pending"] = sl
+            if not self._cyclic_update_sl(ss, sl):
+                return
+            c.update(armed=0, sl_pending=None, message=f"Cycle {c['number']} retest — position continued; SL {sl:g}")
+        elif ss.paper_position == 0 and touched:
+            direction = "BUY" if side == 1 else "SELL"
+            if self.live_enabled:
+                if self._live_positions(ss.execution.magic_number):
+                    return
+                diagnostic = {}
+                if not core.open_position(self._strategy_symbol("cyclic"), direction, self._strategy_lot("cyclic"),
+                        True, sl=sl, magic_number=ss.execution.magic_number, diagnostic=diagnostic):
+                    c["message"] = "Entry not confirmed — " + diagnostic.get("message", "check broker")
+                    return
+                self._sync_live_snapshot(ss)
+            else:
+                self._paper_open(ss, direction, price, sl_override=sl)
+                ss.execution.virtual_position = side
+            c.update(armed=0, sl_pending=None, message=f"Cycle {c['number']} — {direction} entered on retest; SL {sl:g}")
+
+    def _process_trap_bar(self, ss, row, signal):
+        """Only completed bars establish references, confirm traps, or signal exits."""
+        new_side = "BUY" if signal.new_buy_signal else "SELL" if signal.new_sell_signal else None
+        if new_side:
+            position = ss.paper_position
+            if (position == -1 and new_side == "BUY") or (position == 1 and new_side == "SELL"):
+                ss.trap_exit_pending = True
+                ss.trap_message = f"New {new_side} signal confirmed — closing position"
+            ss.trap_reference_side = new_side
+            ss.trap_high, ss.trap_low = float(row["high"]), float(row["low"])
+            ss.trap_armed = ss.trap_consumed = False
+            ss.trap_invalid = False
+            ss.trap_last_quote = None
+            if not ss.trap_exit_pending:
+                level = ss.trap_low if new_side == "BUY" else ss.trap_high
+                ss.trap_message = f"Waiting for a close {'below' if new_side == 'BUY' else 'above'} {level:g}"
+            return
+        if ss.trap_reference_side is None or ss.trap_armed or ss.trap_consumed or ss.trap_invalid:
+            return
+        if self._invalidate_trap(ss, float(row["close"])):
+            return
+        close = float(row["close"])
+        confirmed = (close < ss.trap_low if ss.trap_reference_side == "BUY" else close > ss.trap_high)
+        if confirmed:
+            ss.trap_armed = True
+            ss.trap_last_quote = None
+            level = ss.trap_low if ss.trap_reference_side == "BUY" else ss.trap_high
+            ss.trap_message = f"{ss.trap_reference_side} trap confirmed — waiting for retest at {level:g}"
+
+    def _invalidate_trap(self, ss, close):
+        if ss.trap_reference_side is None or ss.trap_armed or ss.trap_consumed or ss.trap_invalid:
+            return ss.trap_invalid
+        broken = close > ss.trap_high if ss.trap_reference_side == "BUY" else close < ss.trap_low
+        if broken:
+            ss.trap_invalid = True
+            ss.trap_last_quote = None
+            boundary = "high" if ss.trap_reference_side == "BUY" else "low"
+            direction = "above" if ss.trap_reference_side == "BUY" else "below"
+            ss.trap_message = f"{ss.trap_reference_side} trap invalid — candle closed {direction} signal candle {boundary} first; waiting for a new signal"
+        return broken
+
+    def _process_trap_tick(self, ss, exits_only=False):
+        """Touch-based fixed SL and post-confirmation retest; never use past bar ranges."""
+        if ss.trap_exit_pending:
+            if self.live_enabled:
+                result = self.close_strategy("magical")
+                remaining = self._live_positions(ss.execution.magic_number)
+                if not result.get("ok", False) or remaining or ss.live_exit_pending:
+                    ss.trap_message = "Signal exit pending — " + result.get("message", "awaiting broker confirmation")
+                    return None
+            elif ss.paper_position:
+                side = "SELL" if ss.paper_position == 1 else "BUY"
+                price = self._paper_price(side, "magical")
+                if price is None:
+                    return None
+                self._paper_close(ss, price, "OPPOSITE SIGNAL CONFIRMED")
+                ss.execution.virtual_position = 0
+            ss.trap_exit_pending = False
+            ss.trap_message = "Position closed — opposite signal confirmed"
+            return None
+        tick = core.mt5.symbol_info_tick(self._strategy_symbol("magical"))
+        if tick is None or tick.bid <= 0 or tick.ask <= 0:
+            return None
+        if ss.paper_position:
+            if not self.live_enabled and ss.paper_sl is not None:
+                price = float(tick.bid if ss.paper_position == 1 else tick.ask)
+                if (ss.paper_position == 1 and price <= ss.paper_sl) or (ss.paper_position == -1 and price >= ss.paper_sl):
+                    self._paper_close(ss, price, "FIXED SL HIT")
+                    ss.execution.virtual_position = 0
+                    ss.trap_message = "Position closed — fixed SL hit"
+            return None
+        if exits_only:
+            return None
+        if (not ss.trap_armed or ss.trap_consumed or ss.trap_invalid or ss.live_exit_pending
+                or ss.session_target_reached or not self.state.entries_enabled or not ss.execution.entries_enabled):
+            ss.trap_last_quote = None
+            return None
+        sell = ss.trap_reference_side == "BUY"
+        price = float(tick.bid if sell else tick.ask)
+        level = ss.trap_low if sell else ss.trap_high
+        sl = ss.trap_high if sell else ss.trap_low
+        previous = ss.trap_last_quote
+        ss.trap_last_quote = price
+        if previous is None:
+            return None
+        touched = previous < level <= price if sell else previous > level >= price
+        if not touched:
+            return None
+        # Reject a gap through the stop instead of entering with an invalid SL.
+        if (sell and tick.ask >= sl) or (not sell and tick.bid <= sl):
+            ss.trap_message = "Retest skipped — price is beyond the fixed stop-loss"
+            return None
+        side = "SELL" if sell else "BUY"
+        if self.live_enabled:
+            if self._live_positions(ss.execution.magic_number):
+                return None
+            diagnostic = {}
+            opened = core.open_position(self._strategy_symbol("magical"), side,
+                self._strategy_lot("magical"), True, sl=sl,
+                magic_number=ss.execution.magic_number, diagnostic=diagnostic)
+            if not opened:
+                ss.trap_message = "Retest entry not confirmed — " + diagnostic.get("message", "check broker response")
+                return None
+            self._sync_live_snapshot(ss)
+        else:
+            self._paper_open(ss, side, price, sl_override=sl)
+            ss.execution.virtual_position = -1 if sell else 1
+        ss.trap_armed = False
+        ss.trap_consumed = True
+        ss.trap_message = f"{side} entered on retest — fixed SL {sl:g}"
+        return f"Trap Candles: {side} on retest"
+
     def _process_strategy_bar(self, name, ss, row, signal):
+        if name == "magical":
+            self._process_trap_bar(ss, row, signal)
+            return []
         triggered = []
         ss.last_l100 = float(signal.l100) if signal.l100 is not None else None
         if not self.live_enabled:
@@ -1678,6 +2111,23 @@ class BotManager:
             self._sync_live_snapshot(ss)
         return triggered
 
+    def _reconcile_cycle_positions(self):
+        try:
+            self._reconcile_live_snapshot(self._manual_state())
+            for ss in self.state.strategy_states.values():
+                if ss.strategy != "pob":
+                    self._reconcile_live_snapshot(ss)
+        except PositionSnapshotUnavailable as exc:
+            self.state.error = str(exc) + " — retrying; new entries paused"
+            self.state.entries_enabled = False
+            self.state.safety_halt_reason = self.state.error
+            for ss in self.state.strategy_states.values():
+                ss.execution.entries_enabled = False
+            return False
+        if self.state.error and self.state.error.startswith("MT5 position snapshot unavailable"):
+            self.state.error = None
+        return True
+
     def _run(self):
         engine = ChandraTrendEngine(self.state.mt5_symbol, self.state.timeframe, 3000)
         try:
@@ -1691,10 +2141,10 @@ class BotManager:
                     if self.live_enabled:
                         # Keep every UI position in step with broker-side SL/TP
                         # executions.  This cannot wait for the next candle.
-                        self._reconcile_live_snapshot(manual_ss)
-                        for ss in self.state.strategy_states.values():
-                            if ss.strategy != "pob":
-                                self._reconcile_live_snapshot(ss)
+                        if not self._reconcile_cycle_positions():
+                            # Preserve ownership and retry; never assume missing data means flat.
+                            self._stop.wait(1.0)
+                            continue
                     else:
                         self._update_manual_paper()
                     if self.live_enabled:
@@ -1708,6 +2158,15 @@ class BotManager:
                                     ss0.execution.entries_enabled = False
                             time.sleep(1.0)
                             continue
+                    # Exit protection must not depend on indicator/candle calculations.
+                    self._refresh_paper_pnl()
+                    self._enforce_strategy_targets()
+                    trap_state = self.state.strategy_states.get("magical")
+                    if trap_state is not None:
+                        self._process_trap_tick(trap_state, exits_only=True)
+                    cyclic_state = self.state.strategy_states.get("cyclic")
+                    if cyclic_state is not None:
+                        self._process_cyclic(cyclic_state)
                     pss = self.state.strategy_states.get("pob")
                     if pss is not None:
                         self._pob.poll(None, self.state.entries_enabled and pss.execution.entries_enabled)
@@ -1720,6 +2179,9 @@ class BotManager:
                         ss = self.state.strategy_states[name]
                         tf = self._strategy_timeframe(name)
                         market = self._strategy_symbol(name)
+                        if name == "cyclic":
+                            self._process_cyclic(ss, self._cyclic_frame(market, tf))
+                            continue
                         key = (market, tf)
                         if key not in frames:
                             frames[key] = ChandraTrendEngine(market, tf, 3000).calculate_frame()
@@ -1742,6 +2204,14 @@ class BotManager:
                             self.state.last_signal = summary
                             triggered.extend(self._process_strategy_bar(name, ss, row, signal))
                             ss.last_bar = bar_time
+                        if name == "magical":
+                            trap_trigger = self._process_trap_tick(ss)
+                            if trap_trigger:
+                                triggered.append(trap_trigger)
+                            self.state.last_signal = dict(self.state.last_signal or {},
+                                magical_buy=ss.trap_armed and ss.trap_reference_side == "SELL",
+                                magical_sell=ss.trap_armed and ss.trap_reference_side == "BUY",
+                                magical_invalid=ss.trap_invalid)
                         if name in ("timing", "timing2"):
                             tick_trigger = self._process_timing_retest_tick(ss)
                             if tick_trigger:
@@ -1760,6 +2230,12 @@ class BotManager:
                             self.state.last_signal["triggered"] = direct_trigger
                     self._refresh_paper_pnl()
                     self._enforce_strategy_targets()
+                    try:
+                        self._notify_completed_targets()
+                    except Exception:
+                        # Optional notifications must never stop position management.
+                        import logging
+                        logging.warning("Target notification failed; trading management continues")
                     self._save_runtime()
                 time.sleep(1.0)
         except Exception as exc:
@@ -2403,6 +2879,10 @@ class BotManager:
                 "session_total_pnl": ss.session_realized_pnl + ss.current_pnl - ss.session_open_pnl_baseline,
                 "timing_session_message": ss.timing_session_message,
                 "timing_entry_message": ss.timing_entry_message,
+                "trap_message": ss.trap_message,
+                "cyclic": ss.cyclic,
+                "trap_high": ss.trap_high,
+                "trap_low": ss.trap_low,
                 "timing_last_quote": ss.timing_last_quote,
                 "timing_session_blocked": ss.timing_session_blocked,
                 "timing_close_pending": ss.timing_close_pending,
@@ -2414,6 +2894,9 @@ class BotManager:
                 "session_realized_points": ss.session_realized_points,
                 "session_open_points": self._strategy_open_points(ss) - ss.session_open_points_baseline,
                 "session_target_reached": ss.session_target_reached,
+                "stop_loss_count": ss.stop_loss_count,
+                "max_stop_losses_allowed": ss.max_stop_losses_allowed,
+                "max_stop_losses_reached": ss.max_stop_losses_reached,
                 "target_close_message": ss.target_close_message,
                 "open_points": self._strategy_open_points(ss),
             }

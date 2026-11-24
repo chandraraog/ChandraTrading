@@ -1,3 +1,4 @@
+import os
 import asyncio
 from contextlib import asynccontextmanager
 from backend.app.bot_manager import manager
@@ -13,7 +14,8 @@ from backend.app.api.license import router as license_router
 
 @asynccontextmanager
 async def lifespan(app):
-    await asyncio.to_thread(manager.resume_after_server_restart)
+    if os.environ.get("CHANDRA_DAILY_START") != "1":
+        await asyncio.to_thread(manager.resume_after_server_restart)
     yield
 
 

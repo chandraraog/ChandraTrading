@@ -47,3 +47,8 @@ def test_timing2_api_retains_options():
     from backend.app.api.trading import ConfigIn
     payload=ConfigIn(strategies=["timing2"],strategy_settings={"timing2":{"symbol":"XAGUSD","timing_hour":12,"timing_entry_mode":"direct"}}).model_dump()
     assert payload["strategy_settings"]["timing2"]["timing_hour"]==12
+
+
+@pytest.fixture(autouse=True)
+def disable_range_filter_for_entry_routing_tests(monkeypatch):
+    monkeypatch.setattr(bm.BotManager,"_timing_range_blocked",lambda *a:False)

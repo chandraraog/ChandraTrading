@@ -27,3 +27,19 @@ def test_target_retries_failed_close_after_points_drop():
     assert calls==["timing","timing"]
     assert "position closed" in ss.target_close_message
     assert not ss.execution.entries_enabled
+
+def test_target_displays_broker_rejection_and_retries():
+    m=BotManager.__new__(BotManager)
+    ss=StrategyState('timing',NS(magic_number=123,entries_enabled=True))
+    ss.session_target_points=1
+    m.state=NS(mode='live',strategy_states={'timing':ss})
+    m._strategy_open_points=lambda _:2
+    m.close_strategy=lambda _: {'ok':False,'message':'MT5 10030: Unsupported filling mode'}
+    m._enforce_strategy_targets()
+    assert '10030' in ss.target_close_message
+    assert ss.session_target_reached and not ss.execution.entries_enabled
+    m._strategy_open_points=lambda _:0
+    m.close_strategy=lambda _: {'ok':True}
+    m._live_positions=lambda _:[]
+    m._enforce_strategy_targets()
+    assert ss.target_close_message=='Target reached — position closed; entries stopped'

@@ -20,7 +20,7 @@ body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:var(--bg);c
 button,input,select{font:inherit}
 .wrap{max-width:1380px;margin:auto;padding:18px 22px 34px}
 .topbar{height:48px;display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
-.brand{display:flex;align-items:center;gap:10px}.logo{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,#238636,#1f6feb);font-weight:800;color:white}
+.brand{display:flex;align-items:center;gap:10px}.brand-mark{width:38px;height:38px;flex-shrink:0;color:var(--text)}.brand-wordmark{white-space:nowrap}.brand-wordmark h1{font-size:18px;font-weight:700;letter-spacing:3px;line-height:1.2}.brand-tagline{font-size:9px;font-weight:600;letter-spacing:2.4px;color:var(--gold);margin-top:3px}
 h1{font-size:18px;margin:0;font-weight:700}.muted{color:var(--muted);font-size:11px}
 .top-actions{display:flex;align-items:center;gap:8px}.backtest-btn{background:var(--panel);color:var(--text);border:1px solid var(--border);padding:7px 10px;border-radius:7px;font-size:10px;font-weight:700;cursor:pointer}.backtest-btn:hover{border-color:var(--blue);color:var(--blue)}.pill{padding:4px 8px;border-radius:999px;background:var(--panel2);border:1px solid var(--border);color:var(--muted);font-size:10px}
 .theme-btn{width:34px;height:30px;padding:0;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:7px;cursor:pointer}
@@ -142,13 +142,22 @@ input:disabled,select:disabled{opacity:.65;cursor:not-allowed}
   50%{color:transparent}
 }
 @media(prefers-reduced-motion:reduce){#botPill.is-running{animation:none;color:var(--green)}}
-.strategy-setup-section>.strategy-input-grid{grid-template-columns:1.2fr 1fr .85fr;align-items:end}
+.strategy-setup-section>.strategy-input-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}
 .strategy-setup-section>.strategy-input-grid .strategy-symbol-input{grid-column:auto}
-.strategy-setup-section input,.strategy-setup-section select{height:34px}
+.strategy-setup-section input,.strategy-setup-section select{height:36px;font-size:13px}
+.strategy-setup-section label{font-size:11px}
+.strategy-setup-section .muted,.strategy-setup-section small{font-size:12px;line-height:1.5}
+.strategy-setup-section>.max-sl-setting{grid-template-columns:minmax(0,1fr);margin-top:10px}
+.strategy-setup-section>.max-sl-setting>div{min-width:0;max-width:220px}
+.strategy-setup-section>.max-sl-setting input{width:180px;max-width:100%}
 #timingSettings>summary,#pobSettings>summary{display:list-item;list-style-position:inside}
+#timingSettings>summary h3,#pobSettings>summary h3{display:inline;margin-right:8px}
+#timingSettings .strategy-setup-summary{display:inline;margin:0}
+#pobSettings .strategy-setup-summary{display:inline;margin:0}
+#timingSettings #timingConfig{grid-template-columns:repeat(3,minmax(0,1fr))}
 #timingSettings #timingTargetWrap{margin-top:0}
 #timingSettings #timingConfig,#timing2Settings #timing2Config{margin-bottom:0!important;align-items:end}
-@media(max-width:380px){.strategy-setup-section>.strategy-input-grid{grid-template-columns:1.2fr 1fr .85fr}#timingSettings #timingConfig,#timing2Settings #timing2Config{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:380px){.strategy-setup-section>.strategy-input-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.strategy-setup-section>.strategy-input-grid.max-sl-setting{grid-template-columns:minmax(0,1fr)}#timingSettings #timingConfig,#timing2Settings #timing2Config{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .log-grid,.log-card,.log{min-width:0}
 .trade-table-scroll{overflow-x:auto;max-width:100%}
@@ -185,12 +194,14 @@ input:disabled,select:disabled{opacity:.65;cursor:not-allowed}
 .broker-compact.is-connected,#mt5Pill.is-connected{background:var(--connected-bg);border:1px solid var(--connected-border);color:var(--connected-text)!important;font-weight:700}
 .broker-compact.is-connected .broker-compact-dot{display:inline-grid;place-items:center;width:18px;height:18px;background:#218739!important;color:white;font-size:13px;font-weight:800;line-height:1}
 #mt5Pill.is-connected::before{content:"✓";display:inline-grid;place-items:center;width:15px;height:15px;margin-right:5px;border-radius:50%;background:#218739;color:white;font-size:11px}
+.left-col .telegram-alert-option{display:flex;align-items:center;gap:8px;margin:10px 0 8px;cursor:pointer;line-height:1.4}
+.telegram-alert-option input[type="checkbox"]{width:14px;height:14px;min-height:0;flex:0 0 14px;margin:0;padding:0}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="topbar">
-    <div class="brand-broker"><div class="brand"><div class="logo">C</div><div><h1>Chandra Trading</h1><div class="muted">Algorithmic Trading Control Center</div></div></div><button id="brokerCompact" class="broker-compact" onclick="toggleBroker()" aria-expanded="false" aria-controls="brokerSection"><span id="brokerCompactDot" class="broker-compact-dot" aria-hidden="true"></span><span>Equiti MT5 · <span id="brokerCompactStatus">Disconnected</span></span><span id="brokerCompactChevron" aria-hidden="true"></span></button></div>
+    <div class="brand-broker"><div class="brand" aria-label="Chandra Trend Engine"><svg class="brand-mark" viewBox="0 0 100 100" aria-hidden="true"><path d="M80 25 A36 36 0 1 0 80 75" fill="none" stroke="currentColor" stroke-width="8"/><path d="M48 5V22 M6 50H23 M48 78V95" stroke="currentColor" stroke-width="4"/><path d="M29 65L48 46L63 60L87 31" fill="none" stroke="#f7c83d" stroke-width="7" stroke-linejoin="miter"/><path d="M75 29L94 24L89 44Z" fill="#f7c83d"/></svg><div class="brand-wordmark"><h1>CHANDRA</h1><div class="brand-tagline">TREND ENGINE</div></div></div><button id="brokerCompact" class="broker-compact" onclick="toggleBroker()" aria-expanded="false" aria-controls="brokerSection"><span id="brokerCompactDot" class="broker-compact-dot" aria-hidden="true"></span><span>Equiti MT5 · <span id="brokerCompactStatus">Disconnected</span></span><span id="brokerCompactChevron" aria-hidden="true"></span></button></div>
     <div class="top-actions"><button class="backtest-btn" onclick="openBacktest()">BACKTEST</button><div class="exec-toggle" id="execToggle">
               <label id="paperLabel" class="active"><input type="radio" name="mode" value="paper" checked onchange="modeChanged()">PAPER</label>
               <label id="liveLabel"><input type="radio" name="mode" value="live" onchange="modeChanged()"><span class="live-mode-dot" aria-hidden="true"></span>LIVE</label>
@@ -238,6 +249,7 @@ input:disabled,select:disabled{opacity:.65;cursor:not-allowed}
         <label style="margin-top:12px">Strategies</label>
         <div class="strategy-row">
           <label><input type="checkbox" name="strategy" value="strategic" onchange="strategyChanged()"> Strategic Entry</label>
+          <label><input type="checkbox" name="strategy" value="cyclic" onchange="strategyChanged()"> Cyclic Lines</label>
           <label><input type="checkbox" name="strategy" value="magical" onchange="strategyChanged()"> Trap Candles</label>
           <label><input type="checkbox" name="strategy" value="timing" onchange="strategyChanged()"> <span title="Significant Time Candle A">STC A</span></label>
           <label><input type="checkbox" name="strategy" value="timing2" onchange="strategyChanged()"> <span title="Significant Time Candle B">STC B</span></label>
@@ -245,21 +257,26 @@ input:disabled,select:disabled{opacity:.65;cursor:not-allowed}
         </div>
         <div id="strategySettings">
           <details open id="strategicSettings" class="strategy-setup-section" hidden aria-labelledby="strategicSetupTitle"><summary><h3 id="strategicSetupTitle">Strategic Entry</h3><span class="muted strategy-setup-summary" id="strategicSetupSummary"></span></summary><div class="strategy-input-grid"><div class="strategy-symbol-input"><label for="strategicSymbol">Symbol</label><input id="strategicSymbol" value="XAUUSD"></div><div><label for="strategicTimeframe">Timeframe</label><select id="strategicTimeframe"><option>M1</option><option>M3</option><option>M5</option><option>M15</option></select></div><div><label for="strategicLot">Lot size</label><input id="strategicLot" type="number" min="0.01" step="0.01" value="0.01"></div></div><div id="strategicTargetWrap"><label>Strategic Target Points (Optional)</label><input id="strategicTargetPoints" type="number" min="0" step="0.01" placeholder="Continue without target"></div></details>
+          <details open id="cyclicSettings" class="strategy-setup-section" hidden><summary><h3>Cyclic Lines</h3><span class="muted strategy-setup-summary" id="cyclicSetupSummary"></span></summary>
+<div class="strategy-input-grid"><div><label for="cyclicSymbol">Symbol</label><input id="cyclicSymbol" value="XAUUSD"></div><div><label for="cyclicTimeframe">Cycle timeframe</label><select id="cyclicTimeframe"><option>M1</option><option selected>M3</option><option>M5</option><option>M15</option></select></div><div><label for="cyclicLot">Lot size</label><input id="cyclicLot" type="number" min="0.01" step="0.01" value="0.01"></div></div>
+<div class="grid"><div><label for="cyclicA">Point A (MT5 chart)</label><input id="cyclicA" type="datetime-local" step="60"></div><div><label for="cyclicEnd">End time (MT5 chart)</label><input id="cyclicEnd" type="time" value="23:00"></div><div><label for="cyclicB">Point B (MT5 chart)</label><input id="cyclicB" type="datetime-local" step="60"></div></div>
+<p class="muted">A = bar 0; B = first cycle. Exact bars from A to B determine all later cycles. Use exact candle opening timestamps. Each completed cycle candle sets the new high/low. Entry and SL updates require a breakout close and retest. No points target. End time closes positions.</p></details>
           <details open id="magicalSettings" class="strategy-setup-section" hidden aria-labelledby="magicalSetupTitle"><summary><h3 id="magicalSetupTitle">Trap Candles</h3><span class="muted strategy-setup-summary" id="magicalSetupSummary"></span></summary><div class="strategy-input-grid"><div class="strategy-symbol-input"><label for="magicalSymbol">Symbol</label><input id="magicalSymbol" value="XAUUSD"></div><div><label for="magicalTimeframe">Timeframe</label><select id="magicalTimeframe"><option>M1</option><option>M3</option><option>M5</option><option>M15</option></select></div><div><label for="magicalLot">Lot size</label><input id="magicalLot" type="number" min="0.01" step="0.01" value="0.01"></div></div><div id="magicalTargetWrap"><label>Trap Candle Target Points (Optional)</label><input id="magicalTargetPoints" type="number" min="0" step="0.01" placeholder="Continue without target"></div></details>
-          <details open id="timingSettings" class="strategy-setup-section" hidden aria-labelledby="timingSetupTitle"><summary><h3 id="timingSetupTitle">STC A</h3><span class="muted strategy-setup-summary" id="timingSetupSummary"></span></summary><p class="muted" style="margin:6px 0">Significant Time Candle A</p><div class="strategy-input-grid"><div class="strategy-symbol-input"><label for="timingSymbol">Symbol</label><input id="timingSymbol" value="XAUUSD"></div><div><label for="timingTimeframe">Timeframe</label><select id="timingTimeframe"><option>M1</option><option>M3</option><option>M5</option><option>M15</option></select></div><div><label for="timingLot">Lot size</label><input id="timingLot" type="number" min="0.01" step="0.01" value="0.01"></div></div><div id="timingConfig" class="grid" style="display:none;margin-bottom:10px"><div><label>Start Time (MT5 Chart)</label><input id="timingStartTime" type="time" value="04:00"></div><div><label>End Time (MT5 Chart)</label><input id="timingEndTime" type="time" value="08:00" title="At this MT5 chart time, close STC A positions and block entries for the rest of the day"></div><div><label for="timingEntryMode">Entry mode</label><select id="timingEntryMode" title="Without retest enters on live price crossing the STC A high or low"><option value="retest">Retest</option><option value="direct">Without retest</option></select></div><div id="timingTargetWrap"><label for="timingTargetPoints">Target points</label><input id="timingTargetPoints" title="Optional target points; leave blank for no target" type="number" min="0" step="0.01" placeholder="Continue without target"></div></div></details>
-          <details open id="timing2Settings" class="strategy-setup-section" hidden aria-labelledby="timing2SetupTitle"><summary><h3 id="timing2SetupTitle">STC B</h3><span class="muted strategy-setup-summary" id="timing2SetupSummary"></span></summary><p class="muted" style="margin:6px 0">Significant Time Candle B</p><div class="strategy-input-grid"><div class="strategy-symbol-input"><label for="timing2Symbol">Symbol</label><input id="timing2Symbol" value="XAGUSD"></div><div><label for="timing2Timeframe">Timeframe</label><select id="timing2Timeframe"><option>M1</option><option>M3</option><option>M5</option><option>M15</option></select></div><div><label for="timing2Lot">Lot size</label><input id="timing2Lot" type="number" min="0.01" step="0.01" value="0.01"></div></div><div id="timing2Config" class="grid" style="display:none;margin-bottom:10px"><div><label>Start Time (MT5 Chart)</label><input id="timing2StartTime" type="time" value="04:00"></div><div><label>End Time (MT5 Chart)</label><input id="timing2EndTime" type="time" value="08:00" title="At this MT5 chart time, close STC B positions and block entries for the rest of the day"></div><div><label for="timing2EntryMode">Entry mode</label><select id="timing2EntryMode" title="Without retest enters on live price crossing the STC B high or low"><option value="retest">Retest</option><option value="direct">Without retest</option></select></div><div id="timing2TargetWrap"><label for="timing2TargetPoints">Target points</label><input id="timing2TargetPoints" title="Optional target points; leave blank for no target" type="number" min="0" step="0.01" placeholder="Continue without target"></div></div></details>
-          <details open id="pobSettings" class="strategy-setup-section" hidden aria-labelledby="pobSetupTitle"><summary><h3 id="pobSetupTitle">POB</h3><span class="muted strategy-setup-summary" id="pobSetupSummary"></span></summary><div class="strategy-input-grid"><div class="strategy-symbol-input"><label for="pobSymbol">Symbol</label><input id="pobSymbol" value="XAUUSD"></div><div><label for="pobTimeframe">Timeframe</label><select id="pobTimeframe"><option>M1</option><option>M3</option><option>M5</option><option>M15</option></select></div><div><label for="pobLot">Lot size</label><input id="pobLot" type="number" min="0.01" step="0.01" value="0.01"></div></div><div id="pobConfig" style="display:none;margin-bottom:10px">
-          <div class="grid"><div><label for="pobLevelSource">High / Low source</label><select id="pobLevelSource" onchange="updatePOBSource()"><option value="manual">Manual</option><option value="candle">Timing candle</option></select></div><div id="pobCandleTimeWrap" hidden><label for="pobCandleTime">Candle start (MT5 chart)</label><input id="pobCandleTime" type="time" value="04:00"><small>Uses POB's symbol and timeframe after the candle closes.</small></div></div>
+          <details open id="timingSettings" class="strategy-setup-section" hidden aria-labelledby="timingSetupTitle"><summary><h3 id="timingSetupTitle">STC A</h3><span class="muted strategy-setup-summary" id="timingSetupSummary"></span></summary><div class="strategy-input-grid"><div class="strategy-symbol-input"><label for="timingSymbol">Symbol</label><input id="timingSymbol" value="XAUUSD"></div><div><label for="timingTimeframe">Timeframe</label><select id="timingTimeframe"><option>M1</option><option>M3</option><option>M5</option><option>M15</option></select></div><div><label for="timingMaxRange">Max candle range (points)</label><input id="timingMaxRange" type="number" min="0" step="0.01" value="10" title="Skip entries when high-low is equal to or above this value. 0 disables the filter."></div></div><div id="timingConfig" class="grid" style="display:none;margin-bottom:10px"><div><label for="timingLot">Lot size</label><input id="timingLot" type="number" min="0.01" step="0.01" value="0.01"></div><div><label>Start Time (MT5 Chart)</label><input id="timingStartTime" type="time" value="04:00"></div><div><label>End Time (MT5 Chart)</label><input id="timingEndTime" type="time" value="08:00" title="At this MT5 chart time, close STC A positions and block entries for the rest of the day"></div><div><label for="timingEntryMode">Entry mode</label><select id="timingEntryMode" title="Without retest enters on live price crossing the STC A high or low"><option value="retest">Retest</option><option value="direct">Without retest</option></select></div><div id="timingTargetWrap"><label for="timingTargetPoints">Target points</label><input id="timingTargetPoints" title="Optional target points; leave blank for no target" type="number" min="0" step="0.01" placeholder="Continue without target"></div></div></details>
+          <details open id="timing2Settings" class="strategy-setup-section" hidden aria-labelledby="timing2SetupTitle"><summary><h3 id="timing2SetupTitle">STC B</h3><span class="muted strategy-setup-summary" id="timing2SetupSummary"></span></summary><p class="muted" style="margin:6px 0">Significant Time Candle B</p><div class="strategy-input-grid"><div class="strategy-symbol-input"><label for="timing2Symbol">Symbol</label><input id="timing2Symbol" value="XAGUSD"></div><div><label for="timing2Timeframe">Timeframe</label><select id="timing2Timeframe"><option>M1</option><option>M3</option><option>M5</option><option>M15</option></select></div><div><label for="timing2MaxRange">Max candle range (points)</label><input id="timing2MaxRange" type="number" min="0" step="0.01" value="10" title="Skip entries when high-low is equal to or above this value. 0 disables the filter."></div><div><label for="timing2Lot">Lot size</label><input id="timing2Lot" type="number" min="0.01" step="0.01" value="0.01"></div></div><div id="timing2Config" class="grid" style="display:none;margin-bottom:10px"><div><label>Start Time (MT5 Chart)</label><input id="timing2StartTime" type="time" value="04:00"></div><div><label>End Time (MT5 Chart)</label><input id="timing2EndTime" type="time" value="08:00" title="At this MT5 chart time, close STC B positions and block entries for the rest of the day"></div><div><label for="timing2EntryMode">Entry mode</label><select id="timing2EntryMode" title="Without retest enters on live price crossing the STC B high or low"><option value="retest">Retest</option><option value="direct">Without retest</option></select></div><div id="timing2TargetWrap"><label for="timing2TargetPoints">Target points</label><input id="timing2TargetPoints" title="Optional target points; leave blank for no target" type="number" min="0" step="0.01" placeholder="Continue without target"></div></div></details>
+          <details open id="pobSettings" class="strategy-setup-section" hidden aria-labelledby="pobSetupTitle"><summary><h3 id="pobSetupTitle">POB</h3><span class="muted strategy-setup-summary" id="pobSetupSummary"></span></summary><div class="strategy-input-grid"><div class="strategy-symbol-input"><label for="pobSymbol">Symbol</label><input id="pobSymbol" value="XAUUSD"></div><div><label for="pobTimeframe">Timeframe</label><select id="pobTimeframe"><option>M1</option><option>M3</option><option>M5</option><option>M15</option></select></div><div><label for="pobMaxRange">Max candle range (points)</label><input id="pobMaxRange" type="number" min="0" step="0.01" value="10" title="Skip entries when high-low is equal to or above this value. 0 disables the filter."></div><div><label for="pobLot">Lot size</label><input id="pobLot" type="number" min="0.01" step="0.01" value="0.01"></div><div><label for="pobLevelSource">High / Low source</label><select id="pobLevelSource" onchange="updatePOBSource()"><option value="manual">Manual</option><option value="candle">Timing candle</option></select></div></div><div id="pobConfig" style="display:none;margin-bottom:10px">
+          <div class="grid"><div id="pobCandleTimeWrap" hidden><label for="pobCandleTime">Candle start (MT5 chart)</label><input id="pobCandleTime" type="time" value="04:00"><small>Uses POB's symbol and timeframe after the candle closes.</small></div></div>
           <div id="pobCandleMessage" class="muted" role="status"></div>
           <div class="grid"><div><label for="pobHigh">POB Selected High</label><input id="pobHigh" type="number" min="0" step="any" oninput="previewPOB()"></div><div><label for="pobLow">POB Selected Low</label><input id="pobLow" type="number" min="0" step="any" oninput="previewPOB()"></div><div><label for="pobEntryMode">POB Entry Mode</label><select id="pobEntryMode"><option value="retest">Retest</option><option value="direct">Without retest</option></select></div><div><label for="pobSlMode">POB Stop-loss</label><select id="pobSlMode" onchange="previewPOB()"><option value="levels" selected>Buy / Sell levels — opposite entry</option><option value="default">Calculated stop-loss</option></select></div></div>
           <div id="pobPreview" style="overflow:auto;margin-top:8px"></div>
           <details id="pobRules" class="muted" style="margin-top:10px;line-height:1.5">
             <summary style="cursor:pointer">POB stop-loss &amp; exit rules</summary>
           <p class="muted">Buy / Sell levels: BUY SL = Sell entry; SELL SL = Buy entry. Default keeps the current calculated stop.</p>
-          <p class="muted">T2: close 50% if both halves meet broker volume rules, then move SL to strategy entry. If the volume cannot split, keep the full position and move SL to entry. Exit remaining volume at T3 or SL. Live POB requires an MT5 hedging account. Keep the app running for T2 management.</p>
+          <p class="muted">At T3, close half when broker volume rules allow; otherwise close the full position. For a split position, move the remaining SL to entry, then move it to the previous target at each later target. Close the remainder at T8 or SL. After T3, POB stops taking new entries because the swing levels are consumed. Live POB requires an MT5 hedging account. Keep the app running to manage target steps.</p>
           </details>
         </div></details>
         </div>
+        <label class="telegram-alert-option" for="telegramTargetAlerts"><input type="checkbox" id="telegramTargetAlerts"><span>Telegram alert when target completes</span></label>
         <div class="actions">
           <button class="primary" id="configureBtn" onclick="configure().catch(()=>{})">Save Configuration</button>
           <button class="primary" onclick="startBot()">START BOT</button>
@@ -281,6 +298,7 @@ input:disabled,select:disabled{opacity:.65;cursor:not-allowed}
         </div>
         <div class="combined-pnl">
           <div class="row"><span>Strategic Run P&L</span><b id="strategicPnl">0.00</b></div>
+          <div class="row"><span>Cyclic Lines Run P&L</span><b id="cyclicPnl">0.00</b></div>
           <div class="row"><span>Trap Candles Run P&L</span><b id="magicalPnl">0.00</b></div>
           <div class="row"><span>STC A Run P&L</span><b id="timingPnl">0.00</b></div>
           <div class="row"><span>STC B Run P&L</span><b id="timing2Pnl">0.00</b></div>
@@ -306,6 +324,7 @@ input:disabled,select:disabled{opacity:.65;cursor:not-allowed}
           <div class="sig">STRATEGIC BUY<b id="strategicBuy">—</b></div>
           <div class="sig">STRATEGIC SELL<b id="strategicSell">—</b></div>
           <div class="sig">MAGICAL BUY<b id="magicalBuy">—</b></div>
+          <div class="sig">CYCLIC LINES<b id="cyclicSignal">—</b></div>
           <div class="sig">MAGICAL SELL<b id="magicalSell">—</b></div>
           <div class="sig">STC A BUY<b id="timingBuy">—</b></div>
           <div class="sig">STC B BUY<b id="timing2Buy">—</b></div>
@@ -321,6 +340,7 @@ input:disabled,select:disabled{opacity:.65;cursor:not-allowed}
         <div class="section-title trade-log-header"><h2>Trade Logs</h2><div class="trade-log-actions"><span class="pill">MT5 chart time</span><span class="pill">Separated by strategy</span><button class="secondary" onclick="clearTradeLogs()" title="Delete saved trade logs from trade_history.json">Clear logs</button><button class="icon-btn" id="tradeLogToggle" onclick="toggleTradeLogs()" aria-label="Collapse trade logs" title="Collapse trade logs">▼</button></div></div>
         <div class="log-grid" id="tradeLogContent">
           <div class="log-card" id="strategicLogCard"><div class="section-title"><h2>Strategic Entry</h2><div class="log-card-actions"><span id="strategicLogPill" class="pill">P&L 0.00</span><button class="log-card-toggle" id="strategicLogToggle" onclick="toggleStrategyLog('strategic')" aria-label="Collapse Strategic Entry log" title="Collapse Strategic Entry log">▼</button></div></div><div id="strategicTradeLog" class="log"><div class="empty">No trades yet.</div></div></div>
+          <div class="log-card" id="cyclicLogCard"><div class="section-title"><h2>Cyclic Lines</h2><div class="log-card-actions"><span id="cyclicLogPill" class="pill">P&L 0.00</span><button class="log-card-toggle" id="cyclicLogToggle" onclick="toggleStrategyLog('cyclic')" aria-label="Collapse Cyclic Lines log">⌄</button></div></div><div id="cyclicTradeLog" class="log"><div class="empty">No trades yet.</div></div></div>
           <div class="log-card" id="magicalLogCard"><div class="section-title"><h2>Trap Candles</h2><div class="log-card-actions"><span id="magicalLogPill" class="pill">P&L 0.00</span><button class="log-card-toggle" id="magicalLogToggle" onclick="toggleStrategyLog('magical')" aria-label="Collapse Trap Candles log" title="Collapse Trap Candles log">▼</button></div></div><div id="magicalTradeLog" class="log"><div class="empty">No trades yet.</div></div></div>
           <div class="log-card" id="timingLogCard"><div class="section-title"><h2>STC A</h2><div class="log-card-actions"><span id="timingLogPill" class="pill">P&L 0.00</span><button class="log-card-toggle" id="timingLogToggle" onclick="toggleStrategyLog('timing')" aria-label="Collapse STC A log" title="Collapse STC A log">▼</button></div></div><div id="timingTradeLog" class="log"><div class="empty">No trades yet.</div></div></div>
           <div class="log-card" id="timing2LogCard"><div class="section-title"><h2>STC B</h2><div class="log-card-actions"><span id="timing2LogPill" class="pill">P&L 0.00</span><button class="log-card-toggle" id="timing2LogToggle" onclick="toggleStrategyLog('timing2')" aria-label="Collapse STC B log" title="Collapse STC B log">▼</button></div></div><div id="timing2TradeLog" class="log"><div class="empty">No trades yet.</div></div></div>
@@ -358,6 +378,13 @@ const uiStatus=document.getElementById("status");
 const root=document.documentElement;
 const layout=document.getElementById("mainLayout");
 function setSidebar(collapsed,save=true){if(!layout)return;layout.classList.toggle("sidebar-collapsed",collapsed);if(save)localStorage.setItem("chandra-sidebar-collapsed",collapsed?"1":"0")}
+for(const name of ["strategic","magical","timing","timing2","pob","cyclic"]){
+  const panel=document.getElementById(name+"Settings");
+  if(!panel)continue;
+  const field=document.createElement("div");field.className="strategy-input-grid max-sl-setting";
+  field.innerHTML=`<div><label for="${name}MaxSL">Max SLs Allowed</label><input id="${name}MaxSL" type="number" min="1" step="1" placeholder="No limit"><small class="muted">Optional. Strategy stops after this many stop-losses. Leave blank for no limit.</small></div>`;
+  panel.appendChild(field);
+}
 function toggleSidebar(show){setSidebar(!show)}
 (function(){setSidebar(localStorage.getItem("chandra-sidebar-collapsed")==="1",false)})();
 function setBrokerCollapsed(collapsed,save=true){
@@ -382,7 +409,7 @@ setTradeLogsCollapsed(localStorage.getItem("chandra-trade-logs-collapsed")==="1"
 function toggleTradeLogs(){const section=document.getElementById("tradeLogSection");setTradeLogsCollapsed(!section.classList.contains("collapsed"))}
 function setStrategyLogCollapsed(strategy,collapsed,save=true){const card=document.getElementById(strategy+"LogCard");const btn=document.getElementById(strategy+"LogToggle");if(!card||!btn)return;card.classList.toggle("collapsed",collapsed);btn.innerHTML=logChevron(!collapsed);btn.setAttribute("aria-expanded",String(!collapsed));const label=strategyLabel(strategy);btn.title=(collapsed?"Expand ":"Collapse ")+label+" log";btn.setAttribute("aria-label",btn.title);if(save)localStorage.setItem("chandra-"+strategy+"-log-collapsed",collapsed?"1":"0")}
 function toggleStrategyLog(strategy){const card=document.getElementById(strategy+"LogCard");if(!card)return;setStrategyLogCollapsed(strategy,!card.classList.contains("collapsed"))}
-(function(){["strategic","magical","timing","timing2","pob","manual"].forEach(strategy=>setStrategyLogCollapsed(strategy,localStorage.getItem("chandra-"+strategy+"-log-collapsed")==="1",false))})();
+(function(){["strategic","magical","timing","timing2","pob","cyclic","manual"].forEach(strategy=>setStrategyLogCollapsed(strategy,localStorage.getItem("chandra-"+strategy+"-log-collapsed")==="1",false))})();
 function applyTheme(theme){root.dataset.theme=theme;localStorage.setItem("chandra-theme",theme);document.getElementById("themeBtn").textContent=theme==="light"?"☾":"☀";document.getElementById("themeBtn").title=theme==="light"?"Switch to dark mode":"Switch to light mode"}
 function toggleTheme(){applyTheme(root.dataset.theme==="light"?"dark":"light")}
 applyTheme(localStorage.getItem("chandra-theme")||"dark");
@@ -397,7 +424,7 @@ function apiErrorMessage(text){
 async function api(url,options={}){const r=await fetch(url,{credentials:"include",...options});if(!r.ok)throw new Error(apiErrorMessage(await r.text()));return r.json()}
 function escapePOB(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function pobPrice(v){return v==null?'—':Number(v).toLocaleString('en-US',{maximumFractionDigits:8,useGrouping:false});}
-function pobTable(levels){if(!levels)return document.getElementById('pobLevelSource').value==='candle'?'<p class="muted">POB levels will appear after the selected candle closes.</p>':'<p class="muted">Enter valid High and Low to see POB levels.</p>';return '<table style="width:100%;font-size:10px"><thead><tr><th>Side</th><th>Entry</th><th>Initial SL</th><th>T2</th><th>T3</th></tr></thead><tbody>'+Object.entries(levels).filter(([side])=>side==='buy'||side==='sell').map(([side,v])=>`<tr><th>${side.toUpperCase()}</th>${['entry','stop','t2','t3'].map(k=>`<td>${pobPrice(v[k])}</td>`).join('')}</tr>`).join('')+'</tbody></table>';}
+function pobTable(levels){if(!levels)return document.getElementById('pobLevelSource').value==='candle'?'<p class="muted">POB levels will appear after the selected candle closes.</p>':'<p class="muted">Enter valid High and Low to see POB levels.</p>';const keys=['entry','stop','t1','t2','t3','t4','t5','t6','t7','t8'];return '<table style="width:max-content;min-width:100%;font-size:10px"><thead><tr><th>Side</th>'+keys.map(k=>`<th>${k==='entry'?'Entry':k==='stop'?'SL':k.toUpperCase()}</th>`).join('')+'</tr></thead><tbody>'+Object.entries(levels).filter(([side])=>side==='buy'||side==='sell').map(([side,v])=>`<tr><th>${side.toUpperCase()}</th>${keys.map(k=>`<td>${pobPrice(v[k])}</td>`).join('')}</tr>`).join('')+'</tbody></table>';}
 function updatePOBSource(){
  const auto=document.getElementById('pobLevelSource').value==='candle';
  document.getElementById('pobCandleTimeWrap').hidden=!auto;
@@ -406,21 +433,21 @@ function updatePOBSource(){
  if(auto){pobHigh.value='';pobLow.value='';}
  previewPOB();
 }
-function previewPOB(){const h=Number(document.getElementById('pobHigh').value),l=Number(document.getElementById('pobLow').value),d=h-l;const levels=Number.isFinite(h)&&Number.isFinite(l)&&h>l&&l>0&&l-2.36*d>0?{buy:{entry:h+.236*d,stop:h-.236*d,t2:h+1.460*d,t3:h+2.36*d},sell:{entry:l-.236*d,stop:l+.236*d,t2:l-1.416*d,t3:l-2.36*d}}:null;if(levels&&document.getElementById('pobSlMode').value==='levels'){levels.buy.stop=levels.sell.entry;levels.sell.stop=levels.buy.entry;}document.getElementById('pobPreview').innerHTML=pobTable(levels);}
+function previewPOB(){const h=Number(document.getElementById('pobHigh').value),l=Number(document.getElementById('pobLow').value),d=h-l,f146=.146*d,f236=.236*d;const levels=Number.isFinite(h)&&Number.isFinite(l)&&h>l&&l>0&&l-19*f236>0?{buy:{entry:h+f236,stop:h-f236,t1:h+6*f146,t2:h+10*f146,t3:h+6*f236,t4:h+10*f236,t5:h+15*f146,t6:h+19*f146,t7:h+15*f236,t8:h+19*f236},sell:{entry:l-f236,stop:l+f236,t1:l-6*f146,t2:l-10*f146,t3:l-6*f236,t4:l-10*f236,t5:l-15*f146,t6:l-19*f146,t7:l-15*f236,t8:l-19*f236}}:null;if(levels&&document.getElementById('pobSlMode').value==='levels'){levels.buy.stop=levels.sell.entry;levels.sell.stop=levels.buy.entry;}document.getElementById('pobPreview').innerHTML=pobTable(levels);}
 function renderPOBStatus(s,enabled){if(pobLevelSource.value==='candle'){
  const range=s.candle_range;
  pobHigh.value=range?.high??'';pobLow.value=range?.low??'';
  document.getElementById('pobCandleMessage').textContent=window.__botRunning&&document.getElementById('pobLevelSource').disabled?(s.candle_message||'Waiting for selected POB candle'):'';previewPOB();
  }else{document.getElementById('pobCandleMessage').textContent='';}
-const el=document.getElementById('pobLiveStatus'),table=document.getElementById('pobLiveLevels');if(!el)return;const p=s.position;el.textContent=s.error||(s.target_completed?"Target completed — POB paused":s.pending?'Awaiting broker confirmation: '+s.pending:p?`${p.volume} lot · ${p.t2_done?'T2 complete · strategy SL at entry':p.t2_triggered?'T2 triggered · awaiting fills':'Position open'}`:enabled===false?'Entries paused':s.armed?s.armed+' armed · waiting for retest':'Waiting for entry');if(p?.broker_sl)el.textContent+=' · Broker SL '+pobPrice(p.broker_sl);table.innerHTML=pobTable(p?{[p.side.toLowerCase()]:p.levels}:s.levels);}
+const el=document.getElementById('pobLiveStatus'),table=document.getElementById('pobLiveLevels');if(!el)return;const p=s.position;el.textContent=s.error||(s.range_blocked?"Candle skipped: range meets/exceeds maximum":s.target_completed?`${s.completion_target||'T8'} reached — POB paused`:s.pending?'Awaiting broker confirmation: '+s.pending:p?`${p.volume} lot · ${p.t3_done?`T3 complete · SL at ${String(p.sl_trail_target||'entry').toUpperCase()}`:p.t3_triggered?'T3 reached · awaiting partial exit':'Position open'}`:s.entries_blocked?'POB levels consumed at T3 — new entries stopped':enabled===false?'Entries paused':s.armed?s.armed+' armed · waiting for retest':'Waiting for entry');if(p?.broker_sl)el.textContent+=' · Broker SL '+pobPrice(p.broker_sl);table.innerHTML=pobTable(p?{[p.side.toLowerCase()]:p.levels}:s.levels);}
 function strategies(){return [...document.querySelectorAll('input[name="strategy"]:checked')].map(e=>e.value)}
-function strategyLabel(s){return s==="strategic"?"Strategic Entry":s==="magical"?"Trap Candles":s==="pob"?"POB":s==="timing2"?"STC B":"STC A"}
+function strategyLabel(s){return s==="cyclic"?"Cyclic Lines":s==="strategic"?"Strategic Entry":s==="magical"?"Trap Candles":s==="pob"?"POB":s==="timing2"?"STC B":"STC A"}
 function updateTimingConfig(){document.getElementById("pobConfig").style.display=strategies().includes("pob")?"block":"none";for(const name of ["timing","timing2"])document.getElementById(name+"Config").style.display=strategies().includes(name)?"grid":"none"}
 function updateSetupSummaries(){
-  for(const name of ["strategic","magical","timing","timing2","pob"]){document.getElementById(name+"SetupSummary").textContent=`${document.getElementById(name+"Symbol").value||"Select symbol"} · ${document.getElementById(name+"Timeframe").value} · ${document.getElementById(name+"Lot").value||"—"} lot`;}
+  for(const name of ["strategic","magical","timing","timing2","pob","cyclic"]){const descriptor=name==="timing"?"Significant Time Candle · ":"";document.getElementById(name+"SetupSummary").textContent=`${descriptor}${document.getElementById(name+"Symbol").value||"Select symbol"} · ${document.getElementById(name+"Timeframe").value} · ${document.getElementById(name+"Lot").value||"—"} lot`;}
 }
 (function(){
-  for(const name of ["strategic","magical","timing","timing2","pob"]){
+  for(const name of ["strategic","magical","timing","timing2","pob","cyclic"]){
     const section=document.getElementById(name+"Settings"),key="chandra-setup-collapsed-"+name;
     try{section.open=localStorage.getItem(key)!=="1"}catch(e){}
     section.addEventListener("toggle",()=>{try{localStorage.setItem(key,section.open?"0":"1")}catch(e){}});
@@ -429,7 +456,7 @@ function updateSetupSummaries(){
   document.getElementById("strategySettings").addEventListener("change",updateSetupSummaries);
   updateSetupSummaries();
 })();
-function updateStrategyTargetConfig(){updateSetupSummaries();const active=new Set(strategies());["strategic","magical","timing","timing2","pob"].forEach(name=>{document.getElementById(name+"Settings").hidden=!active.has(name)});["strategic","magical","timing","timing2"].forEach(name=>{const wrap=document.getElementById(name+"TargetWrap");if(wrap)wrap.style.display=active.has(name)?"block":"none"})}
+function updateStrategyTargetConfig(){updateSetupSummaries();const active=new Set(strategies());["strategic","magical","timing","timing2","pob","cyclic"].forEach(name=>{document.getElementById(name+"Settings").hidden=!active.has(name)});["strategic","magical","timing","timing2"].forEach(name=>{const wrap=document.getElementById(name+"TargetWrap");if(wrap)wrap.style.display=active.has(name)?"block":"none"})}
 function strategyChanged(){
   // Strategy selection is a local UI choice. Do NOT call the backend here.
   // The backend is updated only by Save Configuration / START BOT.
@@ -505,8 +532,8 @@ function lockRunningConfig(x){
   document.getElementById("paperLabel").title=window.__paperSwitchBlocked?window.__paperSwitchReason:"";
   if(x.mode==="live"&&window.__paperSwitchBlocked){setModeRadio("live");renderMode("live");}
   document.querySelectorAll('input[name="strategy"]').forEach(e=>{e.disabled=deployed.has(e.value);if(e.disabled)e.checked=true});
-  for(const [name,ids] of Object.entries({timing2:["timing2StartTime","timing2EndTime","timing2EntryMode","timing2TargetPoints"],timing:["timingStartTime","timingEndTime","timingEntryMode","timingTargetPoints"],pob:["pobHigh","pobLow","pobEntryMode","pobSlMode","pobLevelSource","pobCandleTime"],strategic:["strategicTargetPoints"],magical:["magicalTargetPoints"]})){for(const id of ids)document.getElementById(id).disabled=deployed.has(name)||(["pobHigh","pobLow"].includes(id)&&pobLevelSource.value==="candle")}
-  for(const name of ["strategic","magical","timing","timing2","pob"]){for(const suffix of ["Symbol","Timeframe","Lot"])document.getElementById(name+suffix).disabled=deployed.has(name)}
+  for(const [name,ids] of Object.entries({cyclic:["cyclicA","cyclicEnd","cyclicB"],timing2:["timing2StartTime","timing2EndTime","timing2EntryMode","timing2TargetPoints"],timing:["timingStartTime","timingEndTime","timingEntryMode","timingTargetPoints"],pob:["pobHigh","pobLow","pobEntryMode","pobSlMode","pobLevelSource","pobCandleTime"],strategic:["strategicTargetPoints"],magical:["magicalTargetPoints"]})){for(const id of ids)document.getElementById(id).disabled=deployed.has(name)||(["pobHigh","pobLow"].includes(id)&&pobLevelSource.value==="candle")}
+  for(const name of ["strategic","magical","timing","timing2","pob","cyclic"]){for(const suffix of ["Symbol","Timeframe","Lot","MaxSL",...(["timing","timing2","pob"].includes(name)?["MaxRange"]:[])])document.getElementById(name+suffix).disabled=deployed.has(name)}
   const button=document.getElementById("configureBtn");button.textContent=running?"Deploy selected strategies":"Save Configuration";
   button.title=running?"Running strategies are locked. Select another strategy to deploy it.":"";
   if(!running)window.__deployedConfig=null;
@@ -516,6 +543,7 @@ function applyServerConfig(x){
   // Re-apply the actual backend configuration so the UI reflects the
   // strategy that is already deployed/running. Do NOT call onchange here.
   if(!x) return;
+  document.getElementById("telegramTargetAlerts").checked=!!x.telegram_target_alerts;
 
   const serverStrategies=Array.isArray(x.strategies)?x.strategies:[];
   document.querySelectorAll('input[name="strategy"]').forEach(e=>{
@@ -525,10 +553,12 @@ function applyServerConfig(x){
   if(x.symbol) symbol.value=x.symbol;
   if(x.timeframe) timeframe.value=x.timeframe;
   if(x.lot!=null) lot.value=x.lot;
-  for(const name of ["strategic","magical","timing","timing2","pob"]){const cfg=x.strategy_settings?.[name]||{};document.getElementById(name+"Symbol").value=cfg.symbol||(name==="timing2"?"XAGUSD":x.symbol||"XAUUSD");document.getElementById(name+"Timeframe").value=cfg.timeframe||x.timeframe||"M1";document.getElementById(name+"Lot").value=cfg.lot??x.lot??0.01;}
+  for(const name of ["strategic","magical","timing","timing2","pob","cyclic"]){const cfg=x.strategy_settings?.[name]||{};document.getElementById(name+"Symbol").value=cfg.symbol||(name==="timing2"?"XAGUSD":x.symbol||"XAUUSD");document.getElementById(name+"Timeframe").value=cfg.timeframe||x.timeframe||"M1";document.getElementById(name+"Lot").value=cfg.lot??x.lot??0.01;document.getElementById(name+"MaxSL").value=cfg.max_stop_losses_allowed??"";if(document.getElementById(name+"MaxRange"))document.getElementById(name+"MaxRange").value=cfg.max_candle_range??10;}
   if(x.timing_hour!=null&&x.timing_minute!=null) timingStartTime.value=`${String(x.timing_hour).padStart(2,"0")}:${String(x.timing_minute).padStart(2,"0")}`;
   if(timingEndTime) timingEndTime.value=x.timing_end_time||"";
   timingEntryMode.value=x.timing_entry_mode||"retest";
+  const cyc=x.strategy_settings?.cyclic||{};
+  cyclicA.value=cyc.cycle_a||"";cyclicB.value=cyc.cycle_b||"";cyclicEnd.value=cyc.cycle_end||"23:00";
   const t2=x.strategy_settings?.timing2||{};
   timing2StartTime.value=`${String(t2.timing_hour??4).padStart(2,"0")}:${String(t2.timing_minute??0).padStart(2,"0")}`;
   timing2EndTime.value=t2.timing_end_time===undefined?"08:00":t2.timing_end_time||"";
@@ -555,7 +585,8 @@ function renderStrategyPanels(selected){
   grid.dataset.selection=selection;
   const defs={
     strategic:{title:"Strategic Entry",close:"CLOSE STRATEGIC",extra:"",key:"strategic"},
-    magical:{title:"Trap Candles",close:"CLOSE MAGICAL",extra:"",key:"magical"},
+    cyclic:{title:"Cyclic Lines",close:"CLOSE CYCLIC",extra:'<div class="kv"><span>Cycle levels</span><b id="cyclicLevels">—</b></div><div id="cyclicStatus" class="muted"></div>',key:"cyclic"},
+    magical:{title:"Trap Candles",close:"CLOSE TRAP",extra:'<div id="trapStatus" class="muted"></div>',key:"magical"},
     pob:{title:"POB",close:"CLOSE POB",extra:'<div id="pobLiveStatus" class="muted"></div><div id="pobLiveLevels" style="overflow:auto"></div>',key:"pob"},
     timing:{title:"Significant Time Candle A",close:"CLOSE STC A",extra:'<div class="kv"><span>Levels</span><b id="timingLevels">—</b></div>',key:"timing"},
     timing2:{title:"Significant Time Candle B",close:"CLOSE STC B",extra:'<div class="kv"><span>Levels</span><b id="timing2Levels">—</b></div>',key:"timing2"}
@@ -563,14 +594,14 @@ function renderStrategyPanels(selected){
   grid.innerHTML=(selected||[]).map(name=>{
     const d=defs[name];
     if(!d) return "";
-    return `<div class="strategy-card" data-strategy-panel="${d.key}"><h3 id="${d.key}MonitorTitle">${d.title}</h3><div class="muted" id="${d.key}Deployment"></div><div class="kv"><span>Position</span><b id="${d.key}Position">FLAT</b></div><div class="kv"><span>Entry</span><b id="${d.key}Entry">—</b></div><div class="kv"><span>Current SL</span><b id="${d.key}Sl">—</b></div><div class="kv"><span title="Floating profit or loss of the current open position only">Open P&L</span><b id="${d.key}CurrentPnl">0.00</b></div><div class="kv"><span>Open Points</span><b id="${d.key}OpenPoints">0.00</b></div><div class="kv"><span title="Closed plus open points for this run; reaching the target closes this strategy">Session Target</span><b id="${d.key}TargetPointsStatus">OFF</b></div>${d.extra}<button class="danger small" onclick="closeStrategy('${d.key}')">${d.close}</button></div>`;
+    return `<div class="strategy-card" data-strategy-panel="${d.key}"><h3 id="${d.key}MonitorTitle">${d.title}</h3><div class="muted" id="${d.key}Deployment"></div><div class="kv"><span>Position</span><b id="${d.key}Position">FLAT</b></div><div class="kv"><span>Entry</span><b id="${d.key}Entry">—</b></div><div class="kv"><span>Current SL</span><b id="${d.key}Sl">—</b></div><div class="kv"><span title="Floating profit or loss of the current open position only">Open P&L</span><b id="${d.key}CurrentPnl">0.00</b></div><div class="kv"><span>Open Points</span><b id="${d.key}OpenPoints">0.00</b></div><div class="kv"><span title="Closed plus open points for this run; reaching the target closes this strategy">Session Target</span><b id="${d.key}TargetPointsStatus">OFF</b></div><div class="kv"><span>SL Hit</span><b id="${d.key}MaxSLStatus">0 / unlimited</b></div><div class="muted" id="${d.key}MaxSLStopped" role="status"></div>${d.extra}<button class="danger small" onclick="closeStrategy('${d.key}')">${d.close}</button></div>`;
   }).join("");
   grid.style.display=(selected&&selected.length)?"grid":"none";
 }
 function updateDeployedUi(selected){
   const active=new Set(selected||[]);
   // Strategy P&L cards: show only deployed strategies.
-  const pnlMap={strategic:"strategicPnl",magical:"magicalPnl",timing:"timingPnl",timing2:"timing2Pnl",pob:"pobPnl"};
+  const pnlMap={cyclic:"cyclicPnl",strategic:"strategicPnl",magical:"magicalPnl",timing:"timingPnl",timing2:"timing2Pnl",pob:"pobPnl"};
   Object.entries(pnlMap).forEach(([key,id])=>{
     const el=document.getElementById(id);
     const row=el?.closest(".row");
@@ -578,7 +609,7 @@ function updateDeployedUi(selected){
   });
   window.__logActiveStrategies=selected||[];
   // Saved history remains visible even when a strategy is not deployed.
-  ["strategic","magical","timing","timing2","pob"].forEach(key=>{
+  ["strategic","magical","timing","timing2","pob","cyclic"].forEach(key=>{
     const card=document.getElementById(key+"LogCard");
     if(card) card.style.display=active.has(key)||Number(card.dataset.tradeCount||0)>0?"block":"none";
   });
@@ -630,7 +661,8 @@ async function configure(){
     const [timingHour,timingMinute]=(selected.includes("timing")?(timingStartTime.value||""):"04:00").split(":").map(Number);
     if(!Number.isInteger(timingHour)||!Number.isInteger(timingMinute))throw new Error("Choose a valid STC A start time.");
     if(selected.includes("timing")&&timingEndTime.value&&timingEndTime.value<=timingStartTime.value)throw new Error("STC A end time must be after the start time.");
-    await api("/api/trading/configure",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({strategies:selected,strategy_settings:Object.fromEntries(selected.map(name=>[name,{symbol:document.getElementById(name+"Symbol").value.trim(),timeframe:document.getElementById(name+"Timeframe").value,lot:Number(document.getElementById(name+"Lot").value),...(name==="timing2"?{timing_hour:Number(timing2StartTime.value.split(":")[0]),timing_minute:Number(timing2StartTime.value.split(":")[1]),timing_end_time:timing2EndTime.value||null,timing_entry_mode:timing2EntryMode.value}:{})}])),pob_level_source:pobLevelSource.value,pob_candle_time:pobCandleTime.value,pob_high:selected.includes("pob")&&pobLevelSource.value==="manual"?Number(pobHigh.value):null,pob_low:selected.includes("pob")&&pobLevelSource.value==="manual"?Number(pobLow.value):null,pob_entry_mode:pobEntryMode.value,pob_sl_mode:pobSlMode.value,symbol:symbol.value,timeframe:timeframe.value,lot:Number(lot.value),mode:mode(),timing_hour:timingHour,timing_minute:timingMinute,timing_end_time:(selected.includes("timing")?(timingEndTime.value||null):null),timing_entry_mode:timingEntryMode.value,strategy_target_points:Object.fromEntries(selected.filter(name=>name!=="pob").map(name=>[name,pointTarget(name+"TargetPoints")]))})});
+    for(const name of selected){const raw=document.getElementById(name+"MaxSL").value.trim();if(raw&&(!/^\d+$/.test(raw)||Number(raw)<1))throw new Error("Max Stop-Losses Allowed must be a whole number of at least 1 or left blank.")}
+    await api("/api/trading/configure",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({telegram_target_alerts:document.getElementById("telegramTargetAlerts").checked,strategies:selected,strategy_settings:Object.fromEntries(selected.map(name=>[name,{symbol:document.getElementById(name+"Symbol").value.trim(),timeframe:document.getElementById(name+"Timeframe").value,lot:Number(document.getElementById(name+"Lot").value),max_stop_losses_allowed:document.getElementById(name+"MaxSL").value.trim()?Number(document.getElementById(name+"MaxSL").value):null,...(["timing","timing2","pob"].includes(name)?{max_candle_range:Number(document.getElementById(name+"MaxRange").value)}:{}),...(name==="cyclic"?{cycle_a:cyclicA.value,cycle_b:cyclicB.value,cycle_end:cyclicEnd.value}:{}),...(name==="timing2"?{timing_hour:Number(timing2StartTime.value.split(":")[0]),timing_minute:Number(timing2StartTime.value.split(":")[1]),timing_end_time:timing2EndTime.value||null,timing_entry_mode:timing2EntryMode.value}:{})}])),pob_level_source:pobLevelSource.value,pob_candle_time:pobCandleTime.value,pob_high:selected.includes("pob")&&pobLevelSource.value==="manual"?Number(pobHigh.value):null,pob_low:selected.includes("pob")&&pobLevelSource.value==="manual"?Number(pobLow.value):null,pob_entry_mode:pobEntryMode.value,pob_sl_mode:pobSlMode.value,symbol:symbol.value,timeframe:timeframe.value,lot:Number(lot.value),mode:mode(),timing_hour:timingHour,timing_minute:timingMinute,timing_end_time:(selected.includes("timing")?(timingEndTime.value||null):null),timing_entry_mode:timingEntryMode.value,strategy_target_points:Object.fromEntries(selected.filter(name=>name!=="pob"&&name!=="cyclic").map(name=>[name,pointTarget(name+"TargetPoints")]))})});
     uiStatus.textContent=selected.length?"Configuration saved successfully.":"Configuration saved. No strategy selected.";
     return true;
   }catch(e){
@@ -728,7 +760,9 @@ async function closeManual(){if(!window.confirm("Close the MANUAL position?"))re
 async function logout(){await api("/api/auth/logout",{method:"POST"});location.reload()}
 function renderLiveStrategySignals(x){
  const active=new Set(x.strategies||[]);
- const groups={strategic:['buyCondition','sellCondition','strategicBuy','strategicSell','l100'],magical:['magicalBuy','magicalSell'],timing:['timingBuy','timingSell'],timing2:['timing2Buy','timing2Sell']};
+ const groups={strategic:['buyCondition','sellCondition','strategicBuy','strategicSell','l100'],magical:['magicalBuy','magicalSell'],timing:['timingBuy','timingSell'],timing2:['timing2Buy','timing2Sell'],cyclic:['cyclicSignal']};
+ const cycle=x.strategy_status?.cyclic?.cyclic||{};
+ document.getElementById('cyclicSignal').textContent=!x.running?'STOPPED':cycle.message||'WAITING FOR A / B';
  for(const [name,ids] of Object.entries(groups))for(const id of ids)document.getElementById(id).parentElement.hidden=!active.has(name);
  for(const name of ['timing','timing2']){
   const v=x.strategy_status?.[name]||{};
@@ -736,7 +770,7 @@ function renderLiveStrategySignals(x){
   for(const [suffix,side] of [['Buy',1],['Sell',-1]]){
    const el=document.getElementById(name+suffix);
    const armed=side===1?v.timing_armed_buy:v.timing_armed_sell;
-   el.textContent=!x.running?'STOPPED':v.session_target_reached?'TARGET REACHED':v.timing_session_blocked?'SESSION CLOSED':x.entries_enabled===false?'PAUSED':v.position?(v.position===side?'POSITION OPEN':'POSITION ACTIVE'):v.timing_high==null?'WAITING FOR CANDLE':direct?'WAITING FOR CROSSING':armed?'WAITING FOR RETEST':'WAITING FOR BREAKOUT';
+   el.textContent=!x.running?'STOPPED':v.max_stop_losses_reached?'STOPPED: MAX SL HIT':v.session_target_reached?'TARGET REACHED':v.timing_session_blocked?'SESSION CLOSED':x.entries_enabled===false?'PAUSED':v.position?(v.position===side?'POSITION OPEN':'POSITION ACTIVE'):v.timing_high==null?'WAITING FOR CANDLE':direct?'WAITING FOR CROSSING':armed?'WAITING FOR RETEST':'WAITING FOR BREAKOUT';
    el.className=v.position===side||armed?'on':'off';
    el.title=v.target_close_message||v.timing_session_message||v.timing_entry_message||el.textContent;
   }
@@ -764,6 +798,8 @@ async function poll(){
   }
 
   const currentUiMode=mode();
+  const trapStatus=document.getElementById('trapStatus');
+  if(trapStatus){const trap=x.strategy_status?.magical||{};trapStatus.textContent=trap.target_close_message||(!x.running?'Bot stopped':trap.trap_message)||'Waiting for a new BUY / SELL signal';}
 
   uiStatus.textContent=`${x.running?"RUNNING":"STOPPED"} • ${currentUiMode.toUpperCase()} • ${(x.strategies||[]).join(" + ")}`;
   if(x.restart_recovery_pending)uiStatus.textContent=(x.error||"Saved session restored; automatic recovery pending.")+" Fix any reported issue, then use Start Bot to retry.";
@@ -860,7 +896,10 @@ function timingStatusMessage(name,tv,context={}){
   return "Waiting for breakout candle close";
 }
 function renderStrategyStatus(ss){
-  for(const name of ["strategic","magical","timing","timing2","pob"]){
+  const c=ss.cyclic?.cyclic||{};
+  const ce=document.getElementById("cyclicStatus");if(ce)ce.textContent=(c.interval?`A → B: ${c.interval} bars · Cycle ${c.number||0}. `:'')+(c.message||'Waiting for session');
+  const cl=document.getElementById("cyclicLevels");if(cl)cl.textContent=c.high!=null?`${c.high} / ${c.low}`:"—";
+  for(const name of ["strategic","magical","timing","timing2","pob","cyclic"]){
     const v=ss[name]||{};
     const pos=v.position===1?"BUY":v.position===-1?"SELL":"FLAT";
     const el=document.getElementById(name+"Position");
@@ -879,11 +918,16 @@ function renderStrategyStatus(ss){
       if(openPoints)openPoints.textContent=v.open_points==null?"—":Number(v.open_points).toFixed(2);
       const target=document.getElementById(name+"TargetPointsStatus");
       if(target){
+        if(name==='cyclic')target.closest('.kv').hidden=true;
         const goal=v.session_target_points;
         const net=Number(v.session_realized_points||0)+Number(v.session_open_points||0);
         target.textContent=goal!=null?`${net.toFixed(2)} / ${Number(goal).toFixed(2)}`:"OFF";
         target.className=v.session_target_reached?"pnl-positive":"";
       }
+      const slCount=document.getElementById(name+"MaxSLStatus");
+      if(slCount)slCount.textContent=`${Number(v.stop_loss_count||0)} / ${v.max_stop_losses_allowed??"unlimited"}`;
+      const slStopped=document.getElementById(name+"MaxSLStopped");
+      if(slStopped)slStopped.textContent=v.max_stop_losses_reached?"Stopped: Max SL Hit":"";
     }
   }
   const mv=ss.manual||{};
@@ -911,7 +955,7 @@ async function clearTradeLogs(){
   if(!confirm("Delete all saved trade logs from trade_history.json? This cannot be undone. Open positions and POB recovery state are retained. Historical P&L restored after restart may change."))return;
   try{await api("/api/trading/trades/clear",{method:"POST"});await loadTrades()}catch(e){alert("Could not clear logs: "+e.message)}
 }
-async function loadTrades(){try{const x=await api("/api/trading/trades?_=${Date.now()}");const groups={strategic:[],magical:[],timing:[],timing2:[],pob:[]};(x.trades||[]).forEach(t=>{if(groups[t.strategy])groups[t.strategy].push(t)});renderTradeLog("strategic",groups.strategic);renderTradeLog("magical",groups.magical);renderTradeLog("timing",groups.timing);renderTradeLog("timing2",groups.timing2);renderTradeLog("pob",groups.pob)}catch(e){}}
+async function loadTrades(){try{const x=await api("/api/trading/trades?_=${Date.now()}");const groups={strategic:[],magical:[],timing:[],timing2:[],pob:[],cyclic:[]};(x.trades||[]).forEach(t=>{if(groups[t.strategy])groups[t.strategy].push(t)});renderTradeLog("strategic",groups.strategic);renderTradeLog("magical",groups.magical);renderTradeLog("timing",groups.timing);renderTradeLog("timing2",groups.timing2);renderTradeLog("pob",groups.pob);renderTradeLog("cyclic",groups.cyclic)}catch(e){}}
 function toggleTradeDetails(button){
   const expanded=button.getAttribute("aria-expanded")!=="true";
   button.setAttribute("aria-expanded",String(expanded));

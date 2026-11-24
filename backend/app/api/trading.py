@@ -1,11 +1,16 @@
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 from typing import Optional, List, Dict, Literal
 from backend.app.bot_manager import manager
 
 router=APIRouter(prefix="/api/trading", tags=["trading"])
 
 class StrategySettingsIn(BaseModel):
+    cycle_a: str | None = None
+    cycle_b: str | None = None
+    cycle_end: str = "23:00"
+    max_candle_range: float = Field(default=10, ge=0, allow_inf_nan=False)
+    max_stop_losses_allowed: Optional[StrictInt] = Field(default=None, ge=1)
     symbol: str = Field(default="XAUUSD", min_length=1)
     timeframe: Literal["M1", "M3", "M5", "M15"] = "M1"
     lot: float = Field(default=0.01, gt=0, allow_inf_nan=False)
@@ -16,6 +21,7 @@ class StrategySettingsIn(BaseModel):
     timing_entry_mode: Literal["retest", "direct"] = "retest"
 
 class ConfigIn(BaseModel):
+    telegram_target_alerts: bool = False
     strategies: List[str]=[]
     strategy_settings: Dict[str, StrategySettingsIn] = Field(default_factory=dict)
     symbol: str="XAUUSD"

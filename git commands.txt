@@ -1,0 +1,41 @@
+# 1. Check Git status
+git status
+
+# 2. Check GitHub remote
+git remote -v
+
+# 3. Check .gitignore
+Get-Content .gitignore
+
+# 4. Install git-filter-repo
+py -m pip install git-filter-repo
+
+# 5. Verify git-filter-repo
+git filter-repo --version
+
+# 6. Check working tree before history cleanup
+git status
+
+# 7. Clean Git temporary/garbage objects
+git gc --prune=now
+
+# 8. Remove release folder from ALL Git history
+git filter-repo --path release/ --invert-paths --force
+
+# 9. Verify release folder is removed from Git history
+git log --all -- release/
+
+# 10. Check Git status
+git status
+
+# 11. Check GitHub remote
+git remote -v
+
+# 12. Re-add GitHub remote
+git remote add origin https://github.com/chandraraog/ChandraTrading.git
+
+# 13. Verify remote
+git remote -v
+
+# 14. Push cleaned history to GitHub
+git push -u origin main --force

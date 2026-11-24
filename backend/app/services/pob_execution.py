@@ -40,7 +40,9 @@ class POBExecution:
         self.path, self.core = Path(path), core
         self.lock = threading.RLock()
         self.data = {"config": None, "position": None, "pending": None,
-                     "signal": {}, "events": [], "account": None, "error": None}
+                     "signal": {}, "events": [], "account": None, "error": None,
+                     "entries_blocked": False, "target_completed": False,
+                     "completion_target": None}
         if self.path.exists():
             # Fail closed: a corrupt journal may describe an in-flight order.
             loaded = json.loads(self.path.read_text(encoding="utf-8"))
@@ -115,6 +117,8 @@ class POBExecution:
                 raise ValueError("POB has a position or unresolved request; retain its saved configuration")
             if changed:
                 self.data["target_completed"] = False
+                self.data["entries_blocked"] = False
+                self.data["completion_target"] = None
                 self.strategy = POBStrategy(config["pob_high"], config["pob_low"], config["pob_sl_mode"])
                 self.data["account"] = None
                 self.data["candle_range"] = None
@@ -151,7 +155,7 @@ class POBExecution:
             strategy="pob", side=p["side"], action=action, price=price, volume=volume,
             pnl=pnl if action != "OPEN" else None, mode=self.data["config"]["mode"],
             status="LIVE" if self.data["config"]["mode"] == "live" else "SIMULATED",
-            message=reason, sl=p["sl"], target=p["levels"]["t3"],
+            message=reason, sl=p["sl"], target=p["levels"].get("t8", p["levels"]["t3"]),
             symbol=self.symbol, timeframe=self.data["config"].get("timeframe"),
             trade_id=p["trade_id"], ticket=str(p.get("ticket", ""))))
 
@@ -200,8 +204,17 @@ class POBExecution:
         step = float(getattr(info, "trade_tick_size", 0) or info.point)
         return round(round(value / step) * step, int(info.digits))
 
+    def range_blocked(self):
+        cfg = self.data["config"] or {}
+        limit = cfg.get("strategy_settings", {}).get("pob", {}).get("max_candle_range", 10)
+        levels = self.strategy.levels
+        if not levels or not limit:
+            return False
+        width = abs(levels["high"] - levels["low"])
+        return width >= limit or math.isclose(width, limit, abs_tol=1e-9, rel_tol=0)
+
     def enter(self, decision, tick, info):
-        if self.data.get("target_completed"):
+        if self.data.get("target_completed") or self.data.get("entries_blocked") or self.range_blocked():
             return
         if self.active:
             return
@@ -209,16 +222,16 @@ class POBExecution:
         side = decision["side"]
         levels = dict(self.strategy.levels[side.lower()])
         price = float(tick.ask if side == "BUY" else tick.bid)
-        if not (levels["stop"] < price < levels["t2"] if side == "BUY"
-                else levels["t2"] < price < levels["stop"]):
+        if not (levels["stop"] < price < levels["t3"] if side == "BUY"
+                else levels["t3"] < price < levels["stop"]):
             return
         if not valid_volume(cfg["lot"], info):
             raise ValueError("POB lot violates broker volume rules")
         plan = dict(side=side, levels=levels, sl=levels["stop"], entry=price,
                     sl_mode=cfg.get("pob_sl_mode", "default"),
                     volume=cfg["lot"], initial_volume=cfg["lot"],
-                    half=half_volume(cfg["lot"], info), t2_triggered=False,
-                    t2_filled=0.0, t2_done=False, trade_id=uuid.uuid4().hex,
+                    half=half_volume(cfg["lot"], info), t3_triggered=False,
+                    t3_filled=0.0, t3_done=False, target_stage=0, sl_trail_target="entry", trade_id=uuid.uuid4().hex,
                     seen_deals=[], ticket=None, identifier=None, exit_reason=None)
         self.data["error"] = None
         if cfg["mode"] == "paper":
@@ -227,7 +240,7 @@ class POBExecution:
             self.save()
         else:
             request = self._request(side, cfg["lot"], info)
-            request.update(sl=self._price(levels["stop"], info), tp=self._price(levels["t3"], info))
+            request.update(sl=self._price(levels["stop"], info), tp=self._price(levels["t8"], info))
             self._send(request, "entry", plan=plan)
 
     def reconcile(self, info):
@@ -290,14 +303,22 @@ class POBExecution:
                 self._event("OPEN", float(d.price), float(d.volume), reason="LIVE — POB fill",
                             event_id=f"{p['trade_id']}-{d.ticket}")
             elif d in outs:
-                t2 = pending and pending["kind"] == "t2" and (
+                t3 = pending and pending["kind"] == "t3" and (
                     getattr(d, "comment", "") == pending["comment"] or
                     pending.get("order") and getattr(d, "order", 0) == pending["order"])
-                if t2:
-                    p["t2_filled"] += float(d.volume)
+                legacy_t2 = pending and pending["kind"] == "t2" and (
+                    getattr(d, "comment", "") == pending["comment"] or
+                    pending.get("order") and getattr(d, "order", 0) == pending["order"])
+                if t3:
+                    p["t3_filled"] = float(p.get("t3_filled", 0)) + float(d.volume)
+                elif legacy_t2:
+                    p["t2_filled"] = float(p.get("t2_filled", 0)) + float(d.volume)
                 pnl = sum(float(getattr(d, k, 0) or 0) for k in ("profit", "commission", "swap", "fee"))
+                sl_exit = getattr(d, "reason", None) == getattr(mt5, "DEAL_REASON_SL", 3)
+                tp_exit = getattr(d, "reason", None) == getattr(mt5, "DEAL_REASON_TP", 5)
                 self._event("CLOSE" if actual <= EPS and d == outs[-1] else "PARTIAL_CLOSE",
-                            float(d.price), float(d.volume), pnl, "LIVE — POB T2" if t2 else "LIVE — POB broker exit",
+                            float(d.price), float(d.volume), pnl,
+                            "LIVE — POB T3 partial" if t3 else ("LIVE — POB T2" if legacy_t2 else ("LIVE — POB SL" if sl_exit else ("LIVE — POB T8" if tp_exit else "LIVE — POB broker exit"))),
                             event_id=f"{p['trade_id']}-{d.ticket}")
             p["seen_deals"].append(str(d.ticket))
         if pending:
@@ -315,14 +336,22 @@ class POBExecution:
                         getattr(mt5, "ORDER_STATE_FILLED", 4), getattr(mt5, "ORDER_STATE_CANCELED", 2)))
                 if terminal and matching and filled + EPS >= pending.get("filled", 0):
                     self.data["pending"] = None
-        if p["half"] is not None and p["t2_filled"] + EPS >= p["half"]:
+        if "t8" in p["levels"] and p["half"] is not None and p.get("t3_filled", 0) + EPS >= p["half"]:
+            p["t3_done"] = True
+            p["target_stage"] = int(p.get("target_stage", 0))
+            p["sl"] = p["levels"]["entry"]
+            p["sl_trail_target"] = "entry"
+            self.data["entries_blocked"] = True
+        if "t8" not in p["levels"] and p.get("half") is not None and p.get("t2_filled", 0) + EPS >= p["half"]:
             p["t2_done"] = True
             p["sl"] = p["levels"]["entry"]
         self.data["error"] = None
         if actual <= EPS and not self.data["pending"]:
-            if p.get("exit_reason") == "POB T3" or any(
+            if p.get("exit_reason") in ("POB T8", "POB T3 FULL") or any(
                     getattr(d, "reason", None) == getattr(mt5, "DEAL_REASON_TP", 5) for d in outs):
                 self.data["target_completed"] = True
+                self.data["entries_blocked"] = True
+                self.data["completion_target"] = "T3" if p.get("exit_reason") == "POB T3 FULL" else "T8"
             self.data["position"] = None
             self.strategy.armed = self.strategy.arm_time = None
             self.data["wait_for_new_bar"] = True
@@ -332,15 +361,25 @@ class POBExecution:
         p = self.data["position"]
         pnl = (price - p["entry"]) * (1 if p["side"] == "BUY" else -1) * volume * float(info.trade_contract_size)
         p["volume"] = round(p["volume"] - volume, 10)
-        if reason == "POB T2":
-            p["t2_filled"] += volume
-            if p["half"] is not None and p["t2_filled"] + EPS >= p["half"]:
+        if reason == "POB T3":
+            p["t3_filled"] = float(p.get("t3_filled", 0)) + volume
+            if p.get("half") is not None and p["t3_filled"] + EPS >= p["half"]:
+                p["t3_done"] = True
+                p["target_stage"] = int(p.get("target_stage", 0))
+                p["sl"] = p["levels"]["entry"]
+                p["sl_trail_target"] = "entry"
+                self.data["entries_blocked"] = True
+        elif reason == "POB T2":  # Existing in-flight POB positions.
+            p["t2_filled"] = float(p.get("t2_filled", 0)) + volume
+            if p.get("half") is not None and p["t2_filled"] + EPS >= p["half"]:
                 p["t2_done"] = True
                 p["sl"] = p["levels"]["entry"]
         self._event("CLOSE" if p["volume"] <= EPS else "PARTIAL_CLOSE", price, volume, pnl, "PAPER — " + reason)
         if p["volume"] <= EPS:
-            if reason == "POB T3":
+            if reason in ("POB T8", "POB T3 FULL") or (reason == "POB T3" and "t8" not in p["levels"]):
                 self.data["target_completed"] = True
+                self.data["entries_blocked"] = True
+                self.data["completion_target"] = "T3" if reason == "POB T3 FULL" else "T8"
             self.data["position"] = None
             self.data["wait_for_new_bar"] = True
         self.save()
@@ -361,16 +400,78 @@ class POBExecution:
                 self._paper_close(volume, float(tick.bid if p["side"] == "BUY" else tick.ask), reason, info)
                 return True
             opposite = "SELL" if p["side"] == "BUY" else "BUY"
-            if reason != "POB T2":
+            if reason not in ("POB T2", "POB T3"):
                 p["exit_reason"] = reason
             self._send(self._request(opposite, volume, info, p["ticket"]),
-                       "t2" if reason == "POB T2" else "exit")
+                       "t2" if reason == "POB T2" else ("t3" if reason == "POB T3" else "exit"))
             return False  # Submission is not a confirmed close.
 
     def manage(self, tick, info):
         p = self.data["position"]
         if not p or self.data["pending"] or self.data["error"]:
             return
+        if "t8" not in p["levels"]:
+            self._manage_legacy_position(p, tick, info)
+            return
+        price = float(tick.bid if p["side"] == "BUY" else tick.ask)
+        buy = p["side"] == "BUY"
+        reached = lambda level: price >= level if buy else price <= level
+        stopped = price <= p["sl"] if buy else price >= p["sl"]
+        if stopped or p.get("exit_reason"):
+            p["exit_reason"] = p.get("exit_reason") or "POB SL"
+            self.save()
+            self.close(p["exit_reason"])
+            return
+        if not p.get("t3_done") and reached(p["levels"]["t3"]):
+            p["t3_triggered"] = True
+            self.data["entries_blocked"] = True
+            if p["half"] is None:
+                self.save()
+                self.close("POB T3 FULL")
+                return
+            else:
+                remaining = round(p["half"] - float(p.get("t3_filled", 0)), 10)
+                if remaining > EPS:
+                    self.save()
+                    self.close("POB T3", remaining)
+                    return
+        if p.get("t3_done"):
+            target_stage = int(p.get("target_stage", 0))
+            target_order = self._favorable_target_order(p)
+            reached_stage = max((index + 1 for index, (_, level) in enumerate(target_order)
+                                 if reached(level)), default=target_stage)
+            if reached(p["levels"]["t8"]):
+                self.data["entries_blocked"] = True
+                self.save()
+                self.close("POB T8")
+                return
+            if reached_stage > target_stage:
+                p["target_stage"] = reached_stage
+                previous_target = "t3" if reached_stage == 1 else target_order[reached_stage - 2][0]
+                p["sl_trail_target"] = previous_target
+                p["sl"] = p["levels"][previous_target]
+                self.save()
+        if p.get("t3_done") and self.data["config"]["mode"] == "live":
+            desired = self._price(p["sl"], info)
+            broker_sl = p.get("broker_sl", 0)
+            already = broker_sl >= desired if buy else 0 < broker_sl <= desired
+            if not already:
+                self._send(dict(action=self.core.mt5.TRADE_ACTION_SLTP, symbol=self.symbol,
+                                position=p["ticket"], sl=desired,
+                                tp=self._price(p["levels"]["t8"], info), magic=MAGIC), "sl")
+
+    @staticmethod
+    def _favorable_target_order(p):
+        """Return post-T3 targets in price order, since Pine's labels are not monotonic."""
+        levels = p["levels"]
+        buy = p["side"] == "BUY"
+        t3 = levels["t3"]
+        candidates = [(f"t{i}", levels[f"t{i}"]) for i in (1, 2, 4, 5, 6, 7, 8)
+                      if (levels[f"t{i}"] > t3 if buy else levels[f"t{i}"] < t3)]
+        return sorted(candidates, key=lambda item: item[1], reverse=not buy)
+
+    def _manage_legacy_position(self, p, tick, info):
+        """Finish positions opened under the former T2-partial/T3-final plan."""
         price = float(tick.bid if p["side"] == "BUY" else tick.ask)
         buy = p["side"] == "BUY"
         reached = lambda level: price >= level if buy else price <= level
@@ -384,7 +485,6 @@ class POBExecution:
             p["t2_triggered"] = True
         if p["t2_triggered"] and not p["t2_done"]:
             if p["half"] is None:
-                # User-selected forex fallback: keep full volume for T3.
                 p["t2_done"] = True
                 p["sl"] = p["levels"]["entry"]
                 self.save()
@@ -439,6 +539,9 @@ class POBExecution:
             candle = matches.iloc[-1]
             high, low = float(candle["high"]), float(candle["low"])
             self.strategy = POBStrategy(high, low, cfg.get("pob_sl_mode", "default"))
+            self.data["entries_blocked"] = False
+            self.data["target_completed"] = False
+            self.data["completion_target"] = None
             self.data["candle_range"] = dict(time=key, high=high, low=low)
             self.data["candle_message"] = "POB levels from candle " + key
             self.save()
@@ -467,7 +570,7 @@ class POBExecution:
                 self.strategy.last_quote = None
                 self.save()
                 return
-            if self.active or had_position or not entries_enabled or self.data.get("target_completed"):
+            if self.active or had_position or not entries_enabled or self.data.get("target_completed") or self.data.get("entries_blocked") or self.range_blocked():
                 self.strategy.last_time = str(row["time"])
                 self.strategy.last_quote = None
                 self.strategy.armed = self.strategy.arm_time = None
@@ -490,9 +593,10 @@ class POBExecution:
     def status(self):
         with self.lock:
             p = self.data["position"]
-            return {"target_completed": bool(self.data.get("target_completed")), "levels": self.strategy.levels, "armed": self.strategy.armed,
+            return {"target_completed": bool(self.data.get("target_completed")), "completion_target": self.data.get("completion_target"), "entries_blocked": bool(self.data.get("entries_blocked")), "levels": self.strategy.levels, "armed": self.strategy.armed,
                     "position": dict(p) if p else None,
                     "pending": self.data["pending"]["kind"] if self.data["pending"] else None,
                     "error": self.data["error"],
+                    "range_blocked": self.range_blocked(),
                     "candle_range": self.data.get("candle_range"),
                     "candle_message": self.data.get("candle_message")}

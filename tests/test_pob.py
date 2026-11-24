@@ -84,7 +84,7 @@ def execution(tmp_path, mode="paper", lot=.04, side="BUY", sl_mode="default"):
     broker = Broker()
     core = NS(mt5=broker, ensure_symbol=lambda symbol: broker.info, supported_filling_modes=lambda info: [0, 1])
     e = POBExecution(tmp_path / "pob.json", core)
-    e.configure(dict(symbol="TEST", mode=mode, lot=lot, pob_high=110, pob_low=100,
+    e.configure(dict(strategy_settings={"pob":{"max_candle_range":0}},symbol="TEST", mode=mode, lot=lot, pob_high=110, pob_low=100,
                      pob_entry_mode="retest", pob_sl_mode=sl_mode))
     e.bind("TEST")
     levels = e.strategy.levels[side.lower()]
@@ -396,7 +396,7 @@ def test_manager_loop_routes_pob_without_legacy_execution(tmp_path, monkeypatch)
     monkeypatch.setattr(bm.core, "ensure_symbol", lambda symbol: b.info)
     monkeypatch.setattr(bm.LicenseService, "require", lambda self: {"features": ["*"], "max_lot": 100})
     manager = bm.BotManager()
-    manager.configure(["pob"], "TEST", "M1", .04, "paper", pob_high=110, pob_low=100)
+    manager.configure(["pob"], "TEST", "M1", .04, "paper", pob_high=110, pob_low=100, strategy_settings={"pob":{"max_candle_range":0}})
     manager.state.mt5_symbol = "TEST"
     manager._pob.bind("TEST")
     # Confirm breakout at 113 on the closed bar, then current ask retests entry.

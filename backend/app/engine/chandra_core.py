@@ -1247,11 +1247,12 @@ def normalize_volume(symbol_info, volume: float) -> float:
     return round(volume, decimals)
 
 
-def close_position(position, symbol_info, live: bool, magic_number: int | None = None):
+def close_position(position, symbol_info, live: bool, magic_number: int | None = None, diagnostic: dict | None = None):
     symbol = position.symbol
 
     tick = mt5.symbol_info_tick(symbol)
     if tick is None:
+        if diagnostic is not None: diagnostic["message"] = f"No tick for {symbol}"
         print(f"ERROR: No tick for {symbol}")
         return False
 
@@ -1290,10 +1291,12 @@ def close_position(position, symbol_info, live: bool, magic_number: int | None =
     result = mt5.order_send(request)
 
     if result is None:
+        if diagnostic is not None: diagnostic["message"] = f"MT5 close returned no result: {mt5.last_error()}"
         print(f"ERROR: order_send returned None: {mt5.last_error()}")
         return False
 
     if result.retcode != mt5.TRADE_RETCODE_DONE:
+        if diagnostic is not None: diagnostic["message"] = f"MT5 {result.retcode}: {result.comment}"
         print(
             f"ERROR closing position {position.ticket}: "
             f"retcode={result.retcode}, comment={result.comment}"

@@ -133,3 +133,8 @@ def test_live_crossing_refreshes_stale_position_before_entry(
     assert m._process_timing_direct_tick(ss) is None
     assert calls==(["reconcile",side] if closed else ["reconcile"])
     if not closed:assert "still open" in ss.timing_entry_message
+
+
+@pytest.fixture(autouse=True)
+def disable_range_filter_for_entry_routing_tests(monkeypatch):
+    monkeypatch.setattr(bm.BotManager,"_timing_range_blocked",lambda *a:False)

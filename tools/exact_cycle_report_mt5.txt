@@ -1,0 +1,31 @@
+====================================================================================================
+ADVANCED CYCLE REPORT (XAUUSD.sd) — TIMEFRAME: 3M
+====================================================================================================
+Symbol                 : XAUUSD.sd
+Resolution             : 3 Minute(s)
+All timestamps: UTC (manual origins must also be UTC).
+Future times are estimates: weekday slots only; broker breaks, holidays and Sunday opening are not modeled.
+Swing confirmation requires 3 later completed bars; projections are analysis, not entry orders.
+Active Origin Cycles   : 4
+----------------------------------------------------------------------------------------------------
+ACTIVE ORIGIN CYCLES
+----------------------------------------------------------------------------------------------------
+Origin Cycle 01: [HH -> LL (42b) -> HH (21b)]
+  - Point A (HH): 4350.04 at 11-Sep-2026 13:24 (Bar 10316)
+  - Point B (LL): 4291.75 at 11-Sep-2026 15:30 (Bar 10358 | +42b)
+  - Point C (HH): 4400.43 at 11-Sep-2026 16:33 (Bar 10379 | +21b)
+----------------------------------------------------------------------------------------------------
+Origin Cycle 02: [HH -> LL (42b) -> HH (21b)]
+  - Point A (HH): 4286.23 at 25-Sep-2026 06:06 (Bar 14769)
+  - Point B (LL): 4256.29 at 25-Sep-2026 08:12 (Bar 14811 | +42b)
+  - Point C (HH): 4281.54 at 25-Sep-2026 09:15 (Bar 14832 | +21b)
+----------------------------------------------------------------------------------------------------
+Origin Cycle 03: [HH -> LL (42b) -> HH (21b)]
+  - Point A (HH): 4004.44 at 23-Oct-2026 18:18 (Bar 24212)
+  - Point B (LL): 3991.82 at 23-Oct-2026 20:24 (Bar 24254 | +42b)
+  - Point C (HH): 4002.26 at 23-Oct-2026 21:27 (Bar 24275 | +21b)
+----------------------------------------------------------------------------------------------------
+
+UPCOMING FUTURE CYCLES & CONVERGENCE EVENTS
+----------------------------------------------------------------------------------------------------
+No upcoming cycle events detected.
