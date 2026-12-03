@@ -1,0 +1,15 @@
+{
+  "sha256": "96e68d70c2169e37f2f30ecfdb8abed8fdaf9bbd85518b6816f0fe7743bfd9ef",
+  "helpers": {
+    "UpdateLicenseIfDue": "UpdateLicenseIfDue(now);",
+    "ApplySessionClock": "ApplySessionClock(now);",
+    "ProcessRetestEntry": "ProcessRetestEntry(tick);",
+    "ProcessDirectEntry": "ProcessDirectEntry(tick);",
+    "BuildStatusLines": "BuildStatusLines(lines);",
+    "RecordStopLoss": "RecordStopLoss(deal);",
+    "AccumulateRealizedPoints": "AccumulateRealizedPoints(deal);",
+    "CheckRealizedTarget": "CheckRealizedTarget();",
+    "ResetStopLossAllowance": "ResetStopLossAllowance();"
+  },
+  "version": "1.10"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Issue an offline STC A license matching a specific MT5 login and server."""
+"""Issue an offline TimeCandle EA license matching an MT5 login and server."""
 import argparse
 import base64
 from datetime import date

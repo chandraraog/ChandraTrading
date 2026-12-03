@@ -1,3 +1,9 @@
 keys/issuer_private.pem
 keys/public_capi_blob.b64
 STC_A.lic
+
+# Local customer license/account notes
+read.txt
+
+# Source verification fixture (parent ignores JSON by default)
+!tools/refactor_baseline.json
